@@ -1,0 +1,11 @@
+.env
+
+backend/data/*.pdf
+backend/data/*.pkl
+backend/data/*.json
+
+__pycache__/
+
+venv/
+
+docs/required_libraries.txt
