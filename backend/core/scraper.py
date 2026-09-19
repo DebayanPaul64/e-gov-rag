@@ -32,7 +32,7 @@ async def download_pdf_async(full_url, file_path, headers):
     return False
 
 async def run_crawler(portal_url):
-    save_dir = "data"
+    save_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'data')
     if not os.path.exists(save_dir):
         os.makedirs(save_dir)
 

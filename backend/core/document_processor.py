@@ -4,7 +4,7 @@ import pdfplumber
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 
 # Configuration paths
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA_DIR = os.path.join(BASE_DIR, 'data')
 OUTPUT_FILE = os.path.join(DATA_DIR, 'processed_chunks.json')
 

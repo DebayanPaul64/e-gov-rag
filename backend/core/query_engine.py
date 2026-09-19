@@ -9,7 +9,7 @@ from dotenv import load_dotenv
 load_dotenv()
 
 # Configuration paths
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA_DIR = os.path.join(BASE_DIR, 'data')
 VECTOR_DB_FILE = os.path.join(DATA_DIR, 'vector_db.pkl')
 BM25_INDEX_FILE = os.path.join(DATA_DIR, 'bm25_index.pkl')

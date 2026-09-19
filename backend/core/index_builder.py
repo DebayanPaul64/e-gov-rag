@@ -6,7 +6,7 @@ from sentence_transformers import SentenceTransformer
 from rank_bm25 import BM25Okapi
 
 # Configuration paths
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA_DIR = os.path.join(BASE_DIR, 'data')
 CHUNKS_FILE = os.path.join(DATA_DIR, 'processed_chunks.json')
 VECTOR_DB_FILE = os.path.join(DATA_DIR, 'vector_db.pkl')
