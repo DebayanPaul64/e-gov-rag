@@ -1,17 +1,20 @@
 import os
 from contextlib import asynccontextmanager
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from dotenv import load_dotenv
 
+# Load environment variables securely
 load_dotenv()
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Phase 2 TODO: Load paraphrase-multilingual-MiniLM-L12-v2, BM25, and Vector DB
-    # Phase 2 TODO: Initialize Google Gemini API Client
-    print("Starting up: Ready to load ML models...")
+    # Load ML models and indexes once at startup
+    print("Starting up: Loading ML models and data indexes...")
+    from core import query_engine
+    app.state.query_engine = query_engine
+    print("Models loaded successfully!")
     yield
     print("Shutting down: Cleaning up resources...")
 
@@ -40,8 +43,13 @@ async def root():
 
 @app.post("/api/chat", response_model=ChatResponse)
 async def chat_endpoint(request: ChatRequest):
-    # Phase 2 TODO: Call query_engine.py logic here
-    return ChatResponse(
-        answer=f"Received: {request.query}. RAG integration pending.",
-        sources=[]
-    )
+    try:
+        # Call the Gemini generation function from our core module
+        answer = app.state.query_engine.ask_government_assistant(request.query)
+        
+        return ChatResponse(
+            answer=answer,
+            sources=[] # We will extract real sources in a future refinement
+        )
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
