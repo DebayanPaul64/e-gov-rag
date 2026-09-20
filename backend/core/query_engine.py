@@ -1,110 +1,70 @@
 import os
-import pickle
-import numpy as np
 from sentence_transformers import SentenceTransformer
 from google import genai
+from google.genai import errors
 from dotenv import load_dotenv
+from core.database import SessionLocal
+from core.models import DocumentChunk
 
 # Load environment variables securely from the .env file
 load_dotenv()
 
-# Configuration paths
-BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DATA_DIR = os.path.join(BASE_DIR, 'data')
-VECTOR_DB_FILE = os.path.join(DATA_DIR, 'vector_db.pkl')
-BM25_INDEX_FILE = os.path.join(DATA_DIR, 'bm25_index.pkl')
-
 # Initialize the Gemini Client
-# It automatically detects GEMINI_API_KEY from the environment
 client = genai.Client()
 
-print("Loading Search Indexes and Embedding Model (This takes a few seconds)...")
-
-try:
-    with open(VECTOR_DB_FILE, 'rb') as f:
-        vector_db = pickle.load(f)
-    with open(BM25_INDEX_FILE, 'rb') as f:
-        bm25 = pickle.load(f)
-except FileNotFoundError:
-    print("Error: Index files not found. Please run index_builder.py first.")
-    exit()
-
+print("Loading Embedding Model...")
 embedding_model = SentenceTransformer("paraphrase-multilingual-MiniLM-L12-v2")
 
 def retrieve_context(query, top_k=3):
-    """Retrieves relevant chunks using Hybrid Search (Vector + BM25)."""
-    query_embedding = embedding_model.encode([query])[0]
-    embeddings = vector_db['embeddings']
+    """Retrieves relevant chunks using PostgreSQL vector similarity search."""
+    # Convert query into a 384-dimensional vector
+    query_embedding = embedding_model.encode([query])[0].tolist()
     
-    similarities = np.dot(embeddings, query_embedding) / (
-        np.linalg.norm(embeddings, axis=1) * np.linalg.norm(query_embedding)
-    )
-    vector_top_indices = np.argsort(similarities)[::-1][:top_k]
-    
-    tokenized_query = query.lower().split()
-    bm25_scores = bm25.get_scores(tokenized_query)
-    bm25_top_indices = np.argsort(bm25_scores)[::-1][:top_k]
-    
-    combined_indices = list(set(vector_top_indices).union(set(bm25_top_indices)))
-    
-    retrieved_docs = []
-    for idx in combined_indices:
-        doc = vector_db['documents'][idx]
-        source = vector_db['metadatas'][idx]['source']
-        page = vector_db['metadatas'][idx]['page'] # FETCHING PAGE NUMBER
-        # PASSING PAGE NUMBER TO THE LLM
-        retrieved_docs.append(f"[Source: {source}, Page: {page}]\n{doc}")
+    db = SessionLocal()
+    try:
+        # Perform vector similarity search using pgvector's cosine_distance
+        results = db.query(DocumentChunk).order_by(
+            DocumentChunk.embedding.cosine_distance(query_embedding)
+        ).limit(top_k).all()
         
-    return "\n\n---\n\n".join(retrieved_docs)
+        context_pieces = []
+        sources = []
+        for res in results:
+            # Inject metadata directly into the text block so the LLM can read it
+            piece = f"[Source: {res.source}, Page: {res.page}]\n{res.text}"
+            context_pieces.append(piece)
+            sources.append(f"{res.source} (Page {res.page})")
+            
+        return "\n\n".join(context_pieces), list(set(sources))
+    finally:
+        db.close()
 
 def ask_government_assistant(query):
-    """Generates an answer using Gemini, bound strictly by guardrails."""
-    context = retrieve_context(query)
+    """Generates an answer using Gemini, feeding it context from PostgreSQL."""
+    context_text, sources = retrieve_context(query)
+    
+    print(f"\n--- RETRIEVED CONTEXT FROM POSTGRESQL ---\n{context_text}\n-----------------------------------------\n")
     
     prompt = f"""
-    You are an official Government Scheme Advisor AI. Your goal is to help citizens understand government policies.
+    You are an official e-Gov AI Assistant. Answer the user's query using ONLY the provided context.
+    If the answer is not in the context, say "I cannot find the answer in the official documents."
     
-    Context information is below. Note that each block of context has a [Source] and [Page] tag.
-    ---------------------
-    {context}
-    ---------------------
+    CRITICAL INSTRUCTION: You MUST cite the specific source file and page number inline for every piece of information you provide, utilizing the metadata tags provided in the context (e.g., "According to scheme_document.pdf (Page 2)...").
     
-    Instructions:
-    1. Answer the user's question based strictly on the provided Context information.
-    2. If the user's question is completely unrelated to government schemes, refuse to answer by stating: "I am a Government Scheme Advisor. I can only answer questions related to official government policies and schemes based on the provided documents."
-    3. Do not hallucinate or make up information.
-    4. CRITICAL: Whenever you provide facts, you MUST cite the exact Source Document and the EXACT Page Number provided in the context tags. Format your citations like this: (Source: document_name.pdf, Page: X).
+    Context:
+    {context_text}
     
-    User Question: {query}
+    Query: {query}
     """
     
     try:
         response = client.models.generate_content(
-            model='gemini-3.5-flash',
+            model='gemini-3.6-flash',
             contents=prompt,
         )
-        return response.text
+        return response.text, sources
+    except errors.APIError as e:
+        # Catch 503 overloads and other API errors gracefully
+        return f"I apologize, but the AI model is currently experiencing high demand. Please try again in a few moments. (Google API Error: {e.code})", []
     except Exception as e:
-        return f"An error occurred while contacting the LLM: {e}"
-
-if __name__ == "__main__":
-    print("\n✅ System Ready!")
-    print("Type 'quit' or 'exit' at any time to stop.")
-    
-    while True:
-        user_input = input("\nCitizen Query: ")
-        if user_input.lower() in ['quit', 'exit']:
-            print("Shutting down advisor. Goodbye!")
-            break
-        
-        if not user_input.strip():
-            continue
-            
-        print("\nSearching government databases and generating response...")
-        answer = ask_government_assistant(user_input)
-        
-        print("\n" + "="*50)
-        print("ADVISOR RESPONSE:")
-        print("="*50)
-        print(answer)
-        print("="*50)
+        return f"An unexpected error occurred while contacting the AI: {str(e)}", []

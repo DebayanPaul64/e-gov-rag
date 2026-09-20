@@ -1,26 +1,12 @@
-import os
-from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException
-from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
-from dotenv import load_dotenv
+from fastapi.middleware.cors import CORSMiddleware
+from core.query_engine import ask_government_assistant
+import traceback
 
-# Load environment variables securely
-load_dotenv()
+app = FastAPI(title="e-Gov RAG API")
 
-@asynccontextmanager
-async def lifespan(app: FastAPI):
-    # Load ML models and indexes once at startup
-    print("Starting up: Loading ML models and data indexes...")
-    from core import query_engine
-    app.state.query_engine = query_engine
-    print("Models loaded successfully!")
-    yield
-    print("Shutting down: Cleaning up resources...")
-
-app = FastAPI(title="e-Gov RAG API", lifespan=lifespan)
-
-# Allow Next.js frontend to communicate with this backend
+# Configure CORSMiddleware to allow requests from the frontend
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:3000"],
@@ -31,25 +17,18 @@ app.add_middleware(
 
 class ChatRequest(BaseModel):
     query: str
-    conversation_id: str | None = None
 
 class ChatResponse(BaseModel):
     answer: str
-    sources: list[str] = []
-
-@app.get("/")
-async def root():
-    return {"status": "Backend is running"}
+    sources: list[str]
 
 @app.post("/api/chat", response_model=ChatResponse)
 async def chat_endpoint(request: ChatRequest):
     try:
-        # Call the Gemini generation function from our core module
-        answer = app.state.query_engine.ask_government_assistant(request.query)
-        
-        return ChatResponse(
-            answer=answer,
-            sources=[] # We will extract real sources in a future refinement
-        )
+        answer, sources = ask_government_assistant(request.query)
+        return ChatResponse(answer=answer, sources=sources)
     except Exception as e:
+        print("\n=== BACKEND ERROR TRACEBACK ===")
+        traceback.print_exc()
+        print("===============================\n")
         raise HTTPException(status_code=500, detail=str(e))
