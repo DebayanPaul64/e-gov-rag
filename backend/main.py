@@ -1,8 +1,10 @@
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 from core.query_engine import ask_government_assistant
 import traceback
+import os
 
 app = FastAPI(title="e-Gov RAG API")
 
@@ -14,6 +16,11 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# Mount the data directory so the frontend can access the PDFs directly
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+DATA_DIR = os.path.join(BASE_DIR, "data")
+app.mount("/pdfs", StaticFiles(directory=DATA_DIR), name="pdfs")
 
 class ChatRequest(BaseModel):
     query: str
