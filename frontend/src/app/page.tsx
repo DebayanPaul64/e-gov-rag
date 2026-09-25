@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import ReactMarkdown from "react-markdown";
 import { useSession, signIn, signOut } from "next-auth/react";
 
@@ -10,19 +10,104 @@ interface Message {
   sources?: string[];
 }
 
+interface ConversationItem {
+  id: number;
+  title: string;
+}
+
 export default function ChatPage() {
   const { data: session, status } = useSession();
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [activePdfUrl, setActivePdfUrl] = useState<string | null>(null);
+  
+  const [conversationId, setConversationId] = useState<number | null>(null);
+  const [conversations, setConversations] = useState<ConversationItem[]>([]);
+  const [isSidebarOpen, setIsSidebarOpen] = useState(true);
 
-  // Show a loading state while NextAuth checks the session
+  // Resizable PDF Panel State
+  const [pdfWidth, setPdfWidth] = useState(550);
+  const [isDragging, setIsDragging] = useState(false);
+  const [isPdfFullScreen, setIsPdfFullScreen] = useState(false);
+
+  const fetchConversations = async () => {
+    if (!session?.user?.email) return;
+    try {
+      const res = await fetch(`http://localhost:8000/api/conversations?user_email=${session.user.email}`);
+      if (res.ok) {
+        const data = await res.json();
+        setConversations(data);
+      }
+    } catch (error) {
+      console.error("Failed to fetch conversations", error);
+    }
+  };
+
+  useEffect(() => {
+    if (session?.user?.email) {
+      fetchConversations();
+    }
+  }, [session]);
+
+  // Robust Resizing Logic
+  useEffect(() => {
+    const handleMouseMove = (e: MouseEvent) => {
+      if (!isDragging) return;
+      const newWidth = window.innerWidth - e.clientX;
+      if (newWidth > 350 && newWidth < window.innerWidth - 300) {
+        setPdfWidth(newWidth);
+      }
+    };
+
+    const handleMouseUp = () => {
+      setIsDragging(false);
+      document.body.style.cursor = 'default';
+    };
+
+    if (isDragging) {
+      window.addEventListener("mousemove", handleMouseMove);
+      window.addEventListener("mouseup", handleMouseUp);
+      document.body.style.cursor = 'col-resize';
+    }
+
+    return () => {
+      window.removeEventListener("mousemove", handleMouseMove);
+      window.removeEventListener("mouseup", handleMouseUp);
+      document.body.style.cursor = 'default';
+    };
+  }, [isDragging]);
+
+  const loadConversation = async (id: number) => {
+    setConversationId(id);
+    setActivePdfUrl(null);
+    setIsPdfFullScreen(false);
+    try {
+      const res = await fetch(`http://localhost:8000/api/conversations/${id}/messages?user_email=${session?.user?.email}`);
+      if (res.ok) {
+        const data = await res.json();
+        setMessages(data.map((m: any) => ({
+          role: m.role,
+          content: m.content,
+          sources: m.sources ? m.sources.split(',') : undefined
+        })));
+      }
+    } catch (error) {
+      console.error("Failed to load messages", error);
+    }
+  };
+
+  const createNewChat = () => {
+    setConversationId(null);
+    setMessages([]);
+    setActivePdfUrl(null);
+    setIsPdfFullScreen(false);
+  };
+
   if (status === "loading") {
     return <div className="flex h-screen items-center justify-center bg-gray-50 text-gray-600 font-medium">Verifying secure session...</div>;
   }
 
-  // Show a login prompt if the user is not authenticated
   if (!session) {
     return (
       <div className="flex h-screen flex-col items-center justify-center bg-gray-50">
@@ -46,6 +131,7 @@ export default function ChatPage() {
       const filename = match[1];
       const page = match[2];
       setActivePdfUrl(`http://localhost:8000/pdfs/${filename}#page=${page}`);
+      if (isPdfFullScreen) setIsPdfFullScreen(false);
     }
   };
 
@@ -61,12 +147,22 @@ export default function ChatPage() {
       const res = await fetch("http://localhost:8000/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ query: userMsg }),
+        body: JSON.stringify({ 
+          query: userMsg,
+          user_email: session.user?.email,
+          conversation_id: conversationId
+        }),
       });
 
       if (!res.ok) throw new Error("Failed to fetch response");
 
       const data = await res.json();
+      
+      if (!conversationId && data.conversation_id) {
+        setConversationId(data.conversation_id);
+        fetchConversations();
+      }
+
       setMessages((prev) => [
         ...prev,
         { role: "assistant", content: data.answer, sources: data.sources },
@@ -82,30 +178,84 @@ export default function ChatPage() {
   };
 
   return (
-    <div className="flex h-screen bg-gray-50">
-      {/* Left Panel: Chat Interface */}
-      <div className={`flex flex-col ${activePdfUrl ? "w-1/2" : "w-full"} transition-all duration-300 border-r border-gray-200`}>
-        <header className="bg-blue-600 text-white p-4 shadow-md flex justify-between items-center">
-          <div className="flex items-center gap-3">
-            <h1 className="text-xl font-bold">e-Gov AI Assistant</h1>
-            <span className="bg-blue-800 text-xs px-2 py-1 rounded border border-blue-500">RAG Powered</span>
-          </div>
-          <div className="flex items-center gap-4 text-sm font-medium">
-            <span className="hidden sm:inline-block text-blue-100">User: {session.user?.name}</span>
+    <div className="flex h-screen bg-gray-50 overflow-hidden">
+      {/* Sidebar */}
+      <div 
+        className={`bg-gray-900 text-white flex flex-col flex-shrink-0 transition-all duration-300 ease-in-out ${
+          isSidebarOpen && !isPdfFullScreen ? "w-64" : "w-0"
+        } overflow-hidden z-20`}
+      >
+        <div className="w-64 h-full flex flex-col">
+          <div className="p-4 border-b border-gray-800">
             <button 
-              onClick={() => signOut()}
-              className="bg-blue-700 hover:bg-blue-800 border border-blue-500 px-3 py-1.5 rounded transition-colors"
+              onClick={createNewChat}
+              className="w-full bg-blue-600 hover:bg-blue-700 text-white font-medium py-2 px-4 rounded transition-colors flex items-center justify-center gap-2"
             >
-              Sign Out
+              <span>+</span> New Chat
             </button>
+          </div>
+          <div className="flex-1 overflow-y-auto p-3 space-y-1">
+            <div className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-3 px-2 mt-2">Recent Chats</div>
+            {conversations.map((conv) => (
+              <button
+                key={conv.id}
+                onClick={() => loadConversation(conv.id)}
+                className={`w-full text-left px-3 py-2.5 rounded text-sm truncate transition-colors ${
+                  conversationId === conv.id ? "bg-gray-800 text-white" : "text-gray-400 hover:bg-gray-800 hover:text-gray-200"
+                }`}
+              >
+                💬 {conv.title}
+              </button>
+            ))}
+            {conversations.length === 0 && (
+              <div className="text-sm text-gray-500 px-2 italic">No previous chats.</div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Main Chat Interface */}
+      <div className={`flex flex-col flex-1 transition-all duration-300 min-w-0 overflow-hidden ${isPdfFullScreen ? "hidden" : "flex"}`}>
+        
+        {/* Header with clipped overflow and prevented wrapping */}
+        <header className="bg-white text-gray-800 p-4 shadow-sm border-b border-gray-200 z-10 shrink-0 overflow-hidden">
+          <div className="flex justify-between items-center min-w-[600px] whitespace-nowrap">
+            <div className="flex items-center gap-3">
+              <button 
+                onClick={() => setIsSidebarOpen(!isSidebarOpen)}
+                className="p-1 text-gray-500 hover:text-blue-700 transition-colors focus:outline-none"
+                title="Toggle Sidebar"
+              >
+                <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
+                </svg>
+              </button>
+              <h1 className="text-xl font-bold text-blue-700">e-Gov AI Assistant</h1>
+              <span className="bg-blue-100 text-blue-800 text-xs px-2 py-1 rounded font-medium">RAG Powered</span>
+            </div>
+            <div className="flex items-center gap-4 text-sm font-medium">
+              <span className="text-gray-500">User: {session.user?.name}</span>
+              <button 
+                onClick={() => signOut()}
+                className="text-gray-600 hover:text-red-600 px-3 py-1.5 rounded transition-colors border border-gray-200 hover:border-red-200 hover:bg-red-50"
+              >
+                Sign Out
+              </button>
+            </div>
           </div>
         </header>
 
         <div className="flex-1 overflow-y-auto p-6 space-y-6">
+          {messages.length === 0 && !isLoading && (
+            <div className="h-full flex flex-col items-center justify-center text-gray-400 space-y-4">
+              <span className="text-4xl">🏛️</span>
+              <p>How can I assist you with government schemes today?</p>
+            </div>
+          )}
           {messages.map((msg, idx) => (
             <div key={idx} className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}>
               <div className={`max-w-[85%] p-4 rounded-xl shadow-sm ${msg.role === "user" ? "bg-blue-600 text-white" : "bg-white border border-gray-200 text-gray-800"}`}>
-                <div className="prose prose-sm max-w-none text-inherit">
+                <div className="prose prose-sm max-w-none text-inherit overflow-hidden">
                   <ReactMarkdown>{msg.content}</ReactMarkdown>
                 </div>
                 
@@ -143,12 +293,12 @@ export default function ChatPage() {
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && sendMessage()}
               placeholder="e.g., What are the eligibility criteria for the PM Kisan scheme?"
-              className="flex-1 p-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-black"
+              className="flex-1 p-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-black bg-gray-50"
             />
             <button
               onClick={sendMessage}
               disabled={isLoading}
-              className="bg-blue-600 hover:bg-blue-700 text-white px-6 py-3 rounded-lg font-medium disabled:opacity-50 transition-colors"
+              className="bg-blue-600 hover:bg-blue-700 text-white px-6 py-3 rounded-lg font-medium disabled:opacity-50 transition-colors shrink-0"
             >
               Send
             </button>
@@ -156,24 +306,54 @@ export default function ChatPage() {
         </div>
       </div>
 
-      {/* Right Panel: PDF Viewer */}
+      {/* PDF Viewer Side Panel */}
       {activePdfUrl && (
-        <div className="w-1/2 h-full bg-gray-100 flex flex-col relative">
-          <div className="bg-gray-800 text-gray-200 p-2 flex justify-between items-center text-sm shadow-md z-10">
-            <span className="truncate pl-2">Document Viewer</span>
-            <button 
-              onClick={() => setActivePdfUrl(null)}
-              className="hover:text-white hover:bg-gray-700 px-3 py-1 rounded transition-colors"
-            >
-              ✕ Close
-            </button>
+        <>
+          {/* Draggable Divider Handle */}
+          {!isPdfFullScreen && (
+            <div
+              onMouseDown={(e) => { e.preventDefault(); setIsDragging(true); }}
+              className={`w-1.5 cursor-col-resize z-20 transition-colors ${
+                isDragging ? "bg-blue-500" : "bg-gray-300 hover:bg-blue-400"
+              }`}
+            />
+          )}
+
+          {/* Document Viewer */}
+          <div 
+            style={{ width: isPdfFullScreen ? "100%" : `${pdfWidth}px` }}
+            className={`h-full flex flex-col relative shadow-2xl bg-gray-900 z-30 ${
+              !isDragging ? "transition-all duration-300" : ""
+            }`}
+          >
+            <div className="bg-gray-800 text-gray-200 p-3 flex justify-between items-center text-sm border-b border-gray-700 z-10 shrink-0">
+              <span className="truncate pl-2 font-bold text-gray-100">Document Viewer</span>
+              <div className="flex items-center gap-2 shrink-0">
+                <button 
+                  onClick={() => setIsPdfFullScreen(!isPdfFullScreen)}
+                  className="bg-gray-700 hover:bg-gray-600 text-gray-200 px-3 py-1.5 rounded transition-colors text-xs font-semibold"
+                >
+                  {isPdfFullScreen ? "◨ Split View" : "⛶ Fullscreen"}
+                </button>
+                <button 
+                  onClick={() => {
+                    setActivePdfUrl(null);
+                    setIsPdfFullScreen(false);
+                  }}
+                  className="bg-gray-700 hover:bg-red-600 text-gray-200 hover:text-white px-3 py-1.5 rounded transition-colors text-xs font-semibold"
+                >
+                  ✕ Close
+                </button>
+              </div>
+            </div>
+            <iframe 
+              src={activePdfUrl} 
+              className="flex-1 w-full h-full border-none bg-gray-100"
+              title="PDF Document Viewer"
+              style={{ pointerEvents: isDragging ? "none" : "auto" }}
+            />
           </div>
-          <iframe 
-            src={activePdfUrl} 
-            className="flex-1 w-full h-full border-none bg-white"
-            title="PDF Document Viewer"
-          />
-        </div>
+        </>
       )}
     </div>
   );
