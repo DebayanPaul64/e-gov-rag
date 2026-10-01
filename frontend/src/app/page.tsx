@@ -292,7 +292,7 @@ export default function ChatPage() {
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && sendMessage()}
-              placeholder="e.g., What are the eligibility criteria for the PM Kisan scheme?"
+              placeholder="e.g., What is PM Kisan? / पीएम किसान क्या है? / পিএম কিষান কি?"
               className="flex-1 p-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-black bg-gray-50"
             />
             <button
