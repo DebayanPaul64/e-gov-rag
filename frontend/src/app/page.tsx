@@ -30,6 +30,9 @@ export default function ChatPage() {
   const [pdfWidth, setPdfWidth] = useState(550);
   const [isDragging, setIsDragging] = useState(false);
   const [isPdfFullScreen, setIsPdfFullScreen] = useState(false);
+  
+  // Window width tracking for proportional header fading
+  const [windowWidth, setWindowWidth] = useState(1200);
 
   const fetchConversations = async () => {
     if (!session?.user?.email) return;
@@ -50,7 +53,14 @@ export default function ChatPage() {
     }
   }, [session]);
 
-  // Robust Resizing Logic
+  useEffect(() => {
+    setWindowWidth(window.innerWidth);
+    const handleResize = () => setWindowWidth(window.innerWidth);
+    window.addEventListener("resize", handleResize);
+    return () => window.removeEventListener("resize", handleResize);
+  }, []);
+
+  // Resizing logic
   useEffect(() => {
     const handleMouseMove = (e: MouseEvent) => {
       if (!isDragging) return;
@@ -140,8 +150,12 @@ export default function ChatPage() {
 
     const userMsg = input.trim();
     setInput("");
+    
+    // Instantly append user message and placeholder assistant message
     setMessages((prev) => [...prev, { role: "user", content: userMsg }]);
-    setIsLoading(true);
+    setMessages((prev) => [...prev, { role: "assistant", content: "", sources: [] }]);
+    
+    setIsLoading(true); 
 
     try {
       const res = await fetch("http://localhost:8000/api/chat", {
@@ -154,28 +168,75 @@ export default function ChatPage() {
         }),
       });
 
-      if (!res.ok) throw new Error("Failed to fetch response");
+      if (!res.ok) throw new Error("Failed to fetch stream");
 
-      const data = await res.json();
-      
-      if (!conversationId && data.conversation_id) {
-        setConversationId(data.conversation_id);
-        fetchConversations();
+      const reader = res.body?.getReader();
+      const decoder = new TextDecoder("utf-8");
+      let done = false;
+      let currentConvId = conversationId;
+      let buffer = "";
+
+      while (!done && reader) {
+        const { value, done: readerDone } = await reader.read();
+        done = readerDone;
+        
+        if (value) {
+          buffer += decoder.decode(value, { stream: true });
+          const parts = buffer.split("\n\n");
+          // Keep incomplete line tail in buffer
+          buffer = parts.pop() || "";
+          
+          for (const part of parts) {
+            const line = part.trim();
+            if (line.startsWith("data: ")) {
+              try {
+                const data = JSON.parse(line.slice(6));
+                
+                if (data.type === "metadata") {
+                  if (!currentConvId && data.conversation_id) {
+                    setConversationId(data.conversation_id);
+                    currentConvId = data.conversation_id;
+                    fetchConversations();
+                  }
+                } else if (data.type === "content") {
+                  // Text content streams in first
+                  setMessages((prev) => {
+                    const newMessages = [...prev];
+                    newMessages[newMessages.length - 1].content += data.text;
+                    return newMessages;
+                  });
+                } else if (data.type === "sources") {
+                  // Render PDF citation cards ONLY after text content completes
+                  setMessages((prev) => {
+                    const newMessages = [...prev];
+                    newMessages[newMessages.length - 1].sources = data.sources;
+                    return newMessages;
+                  });
+                }
+              } catch (e) {
+                console.error("Stream parse error", e);
+              }
+            }
+          }
+        }
       }
-
-      setMessages((prev) => [
-        ...prev,
-        { role: "assistant", content: data.answer, sources: data.sources },
-      ]);
     } catch (error) {
-      setMessages((prev) => [
-        ...prev,
-        { role: "assistant", content: "Error connecting to the backend server." },
-      ]);
+      setMessages((prev) => {
+        const newMessages = [...prev];
+        newMessages[newMessages.length - 1].content = "Error connecting to the streaming server.";
+        return newMessages;
+      });
     } finally {
       setIsLoading(false);
     }
   };
+
+  const sidebarW = isSidebarOpen && !isPdfFullScreen ? 256 : 0;
+  const currentChatWidth = (activePdfUrl && !isPdfFullScreen) 
+    ? windowWidth - sidebarW - pdfWidth 
+    : windowWidth - sidebarW;
+    
+  const headerOpacity = Math.max(0, Math.min(1, (currentChatWidth - 250) / 300));
 
   return (
     <div className="flex h-screen bg-gray-50 overflow-hidden">
@@ -217,9 +278,16 @@ export default function ChatPage() {
       {/* Main Chat Interface */}
       <div className={`flex flex-col flex-1 transition-all duration-300 min-w-0 overflow-hidden ${isPdfFullScreen ? "hidden" : "flex"}`}>
         
-        {/* Header with clipped overflow and prevented wrapping */}
-        <header className="bg-white text-gray-800 p-4 shadow-sm border-b border-gray-200 z-10 shrink-0 overflow-hidden">
-          <div className="flex justify-between items-center min-w-[600px] whitespace-nowrap">
+        {/* Header */}
+        <header className="bg-white text-gray-800 h-[72px] shadow-sm border-b border-gray-200 z-10 shrink-0 overflow-hidden relative">
+          <div 
+            className="absolute inset-0 flex justify-between items-center px-4 min-w-[500px]"
+            style={{ 
+              opacity: headerOpacity, 
+              pointerEvents: headerOpacity < 0.1 ? 'none' : 'auto',
+              transition: isDragging ? 'none' : 'opacity 0.2s ease-in-out'
+            }}
+          >
             <div className="flex items-center gap-3">
               <button 
                 onClick={() => setIsSidebarOpen(!isSidebarOpen)}
@@ -255,8 +323,20 @@ export default function ChatPage() {
           {messages.map((msg, idx) => (
             <div key={idx} className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}>
               <div className={`max-w-[85%] p-4 rounded-xl shadow-sm ${msg.role === "user" ? "bg-blue-600 text-white" : "bg-white border border-gray-200 text-gray-800"}`}>
-                <div className="prose prose-sm max-w-none text-inherit overflow-hidden">
-                  <ReactMarkdown>{msg.content}</ReactMarkdown>
+                
+                {/* Dynamic Content Rendering */}
+                <div className="prose prose-sm max-w-none text-inherit overflow-hidden min-h-[24px]">
+                  {msg.role === "assistant" && msg.content === "" && isLoading ? (
+                    <span className="animate-pulse text-gray-500 font-medium flex items-center gap-2">
+                      <svg className="animate-spin h-4 w-4 text-gray-400" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                      </svg>
+                      Searching documents...
+                    </span>
+                  ) : (
+                    <ReactMarkdown>{msg.content}</ReactMarkdown>
+                  )}
                 </div>
                 
                 {msg.sources && msg.sources.length > 0 && (
@@ -276,13 +356,6 @@ export default function ChatPage() {
               </div>
             </div>
           ))}
-          {isLoading && (
-            <div className="flex justify-start">
-              <div className="bg-white border border-gray-200 text-gray-500 p-4 rounded-xl shadow-sm animate-pulse">
-                Thinking...
-              </div>
-            </div>
-          )}
         </div>
 
         <div className="p-4 bg-white border-t border-gray-200">
@@ -322,7 +395,7 @@ export default function ChatPage() {
           {/* Document Viewer */}
           <div 
             style={{ width: isPdfFullScreen ? "100%" : `${pdfWidth}px` }}
-            className={`h-full flex flex-col relative shadow-2xl bg-gray-900 z-30 ${
+            className={`h-full flex flex-col relative shadow-2xl bg-gray-900 ${
               !isDragging ? "transition-all duration-300" : ""
             }`}
           >
