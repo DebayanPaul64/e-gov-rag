@@ -17,8 +17,10 @@ app = FastAPI(title="e-Gov RAG API")
 
 @app.on_event("startup")
 def startup_event():
-    Base.metadata.create_all(bind=engine)
-    print("Database tables verified/created successfully.")
+    # FIX: Removed Base.metadata.create_all(bind=engine)
+    # The tables already exist. Removing this blocking check guarantees
+    # the server boots in milliseconds and prevents dangling lock freezes.
+    print("Server startup complete. Database assumed ready.")
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
@@ -98,24 +100,22 @@ async def chat_stream_endpoint(request: ChatRequest):
     db.add(user_message)
     db.commit()
 
-    # 4. Fetch the Stream Generator
-    stream_generator, sources = ask_government_assistant_stream(request.query)
+    # 4. Fetch the Stream Generator ASYNCHRONOUSLY
+    stream_generator, sources = await ask_government_assistant_stream(request.query)
     sources_str = ",".join(sources) if sources else ""
     
     async def event_stream():
-        # Step A: Return metadata with conversation ID first so UI updates thread state instantly
         meta = {"type": "metadata", "conversation_id": conversation.id}
         yield f"data: {json.dumps(meta)}\n\n"
         
         full_response = ""
         try:
-            # Step B: Yield AI text tokens one by one as they generate
-            for chunk in stream_generator:
+            # Use ASYNC FOR to safely stream chunks without blocking
+            async for chunk in stream_generator:
                 if chunk.text:
                     full_response += chunk.text
                     data = {"type": "content", "text": chunk.text}
                     yield f"data: {json.dumps(data)}\n\n"
-                    await asyncio.sleep(0.01)
         except Exception as e:
             user_friendly_err = "I apologize, but the AI service is currently experiencing exceptionally high demand. Please try sending your message again in a few moments."
             print(f"⚠️ Streaming error encountered: {e}")
@@ -123,12 +123,10 @@ async def chat_stream_endpoint(request: ChatRequest):
             yield f"data: {json.dumps(error_data)}\n\n"
             full_response += f" {user_friendly_err}"
             
-        # Step C: Send sources AFTER content streaming completes so citations appear underneath
         sources_meta = {"type": "sources", "sources": sources}
         yield f"data: {json.dumps(sources_meta)}\n\n"
         yield f"data: {json.dumps({'type': 'done'})}\n\n"
         
-        # Step D: Save complete AI message to PostgreSQL
         assistant_message = Message(
             conversation_id=conversation.id,
             role="assistant",

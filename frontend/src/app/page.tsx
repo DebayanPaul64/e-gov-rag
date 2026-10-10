@@ -26,12 +26,10 @@ export default function ChatPage() {
   const [conversations, setConversations] = useState<ConversationItem[]>([]);
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
 
-  // Resizable PDF Panel State
   const [pdfWidth, setPdfWidth] = useState(550);
   const [isDragging, setIsDragging] = useState(false);
   const [isPdfFullScreen, setIsPdfFullScreen] = useState(false);
   
-  // Window width tracking for proportional header fading
   const [windowWidth, setWindowWidth] = useState(1200);
 
   const fetchConversations = async () => {
@@ -60,7 +58,6 @@ export default function ChatPage() {
     return () => window.removeEventListener("resize", handleResize);
   }, []);
 
-  // Resizing logic
   useEffect(() => {
     const handleMouseMove = (e: MouseEvent) => {
       if (!isDragging) return;
@@ -135,23 +132,12 @@ export default function ChatPage() {
     );
   }
 
-  const handleSourceClick = (source: string) => {
-    const match = source.match(/(.+?)\s*\(Page\s*(\d+)\)/);
-    if (match) {
-      const filename = match[1];
-      const page = match[2];
-      setActivePdfUrl(`http://localhost:8000/pdfs/${filename}#page=${page}`);
-      if (isPdfFullScreen) setIsPdfFullScreen(false);
-    }
-  };
-
   const sendMessage = async () => {
     if (!input.trim()) return;
 
     const userMsg = input.trim();
     setInput("");
     
-    // Instantly append user message and placeholder assistant message
     setMessages((prev) => [...prev, { role: "user", content: userMsg }]);
     setMessages((prev) => [...prev, { role: "assistant", content: "", sources: [] }]);
     
@@ -183,7 +169,6 @@ export default function ChatPage() {
         if (value) {
           buffer += decoder.decode(value, { stream: true });
           const parts = buffer.split("\n\n");
-          // Keep incomplete line tail in buffer
           buffer = parts.pop() || "";
           
           for (const part of parts) {
@@ -199,14 +184,12 @@ export default function ChatPage() {
                     fetchConversations();
                   }
                 } else if (data.type === "content") {
-                  // Text content streams in first
                   setMessages((prev) => {
                     const newMessages = [...prev];
                     newMessages[newMessages.length - 1].content += data.text;
                     return newMessages;
                   });
                 } else if (data.type === "sources") {
-                  // Render PDF citation cards ONLY after text content completes
                   setMessages((prev) => {
                     const newMessages = [...prev];
                     newMessages[newMessages.length - 1].sources = data.sources;
@@ -324,7 +307,6 @@ export default function ChatPage() {
             <div key={idx} className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}>
               <div className={`max-w-[85%] p-4 rounded-xl shadow-sm ${msg.role === "user" ? "bg-blue-600 text-white" : "bg-white border border-gray-200 text-gray-800"}`}>
                 
-                {/* Dynamic Content Rendering */}
                 <div className="prose prose-sm max-w-none text-inherit overflow-hidden min-h-[24px]">
                   {msg.role === "assistant" && msg.content === "" && isLoading ? (
                     <span className="animate-pulse text-gray-500 font-medium flex items-center gap-2">
@@ -335,24 +317,31 @@ export default function ChatPage() {
                       Searching documents...
                     </span>
                   ) : (
-                    <ReactMarkdown>{msg.content}</ReactMarkdown>
+                    <ReactMarkdown
+                      components={{
+                        a: ({ node, href, children, ...props }) => {
+                          if (href && href.includes(".pdf")) {
+                            return (
+                              <button
+                                onClick={(e) => {
+                                  e.preventDefault();
+                                  setActivePdfUrl(`http://localhost:8000/pdfs/${href}`);
+                                  if (isPdfFullScreen) setIsPdfFullScreen(false);
+                                }}
+                                className="text-blue-600 hover:text-blue-800 font-semibold cursor-pointer underline decoration-blue-300 underline-offset-2 transition-colors inline"
+                              >
+                                {children}
+                              </button>
+                            );
+                          }
+                          return <a href={href} target="_blank" rel="noopener noreferrer" className="text-blue-600 underline" {...props}>{children}</a>;
+                        }
+                      }}
+                    >
+                      {msg.content}
+                    </ReactMarkdown>
                   )}
                 </div>
-                
-                {msg.sources && msg.sources.length > 0 && (
-                  <div className="mt-4 pt-3 border-t border-gray-100 flex flex-wrap gap-2">
-                    <span className="text-xs font-semibold text-gray-500 w-full mb-1">Sources (Click to view):</span>
-                    {msg.sources.map((src, i) => (
-                      <button
-                        key={i}
-                        onClick={() => handleSourceClick(src)}
-                        className="text-xs bg-gray-100 hover:bg-blue-100 hover:text-blue-700 text-gray-600 px-3 py-1.5 rounded-full transition-colors font-medium border border-gray-200 cursor-pointer"
-                      >
-                        📄 {src}
-                      </button>
-                    ))}
-                  </div>
-                )}
               </div>
             </div>
           ))}
