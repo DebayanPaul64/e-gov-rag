@@ -190,3 +190,29 @@ def delete_conversation(conversation_id: int, user_email: str):
         return {"message": "Conversation deleted successfully"}
     finally:
         db.close()
+
+class RenameConversationRequest(BaseModel):
+    title: str
+    user_email: str
+
+@app.patch("/api/conversations/{conversation_id}")
+def rename_conversation(conversation_id: int, request: RenameConversationRequest):
+    db = SessionLocal()
+    try:
+        user = db.query(User).filter(User.email == request.user_email).first()
+        if not user:
+            raise HTTPException(status_code=404, detail="User not found")
+            
+        conversation = db.query(Conversation).filter(
+            Conversation.id == conversation_id, 
+            Conversation.user_id == user.id
+        ).first()
+        
+        if not conversation:
+            raise HTTPException(status_code=404, detail="Conversation not found")
+            
+        conversation.title = request.title.strip()
+        db.commit()
+        return {"message": "Conversation renamed successfully", "title": conversation.title}
+    finally:
+        db.close()

@@ -26,6 +26,10 @@ export default function ChatPage() {
   const [conversations, setConversations] = useState<ConversationItem[]>([]);
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
 
+  // States for renaming conversations
+  const [editingConvId, setEditingConvId] = useState<number | null>(null);
+  const [editingTitle, setEditingTitle] = useState<string>("");
+
   const [pdfWidth, setPdfWidth] = useState(550);
   const [isDragging, setIsDragging] = useState(false);
   const [isPdfFullScreen, setIsPdfFullScreen] = useState(false);
@@ -112,7 +116,7 @@ export default function ChatPage() {
   };
 
   const deleteConversation = async (id: number, e: React.MouseEvent) => {
-    e.stopPropagation(); // Prevents loading the conversation when clicking delete
+    e.stopPropagation();
     if (!session?.user?.email) return;
     
     if (!confirm("Are you sure you want to delete this chat?")) return;
@@ -130,6 +134,38 @@ export default function ChatPage() {
       }
     } catch (error) {
       console.error("Failed to delete conversation", error);
+    }
+  };
+
+  const startRenaming = (conv: ConversationItem, e: React.MouseEvent) => {
+    e.stopPropagation();
+    setEditingConvId(conv.id);
+    setEditingTitle(conv.title);
+  };
+
+  const saveRename = async (id: number) => {
+    if (!editingTitle.trim() || !session?.user?.email) {
+      setEditingConvId(null);
+      return;
+    }
+
+    try {
+      const res = await fetch(`http://localhost:8000/api/conversations/${id}`, {
+        method: 'PATCH',
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: editingTitle.trim(),
+          user_email: session.user.email
+        }),
+      });
+
+      if (res.ok) {
+        setConversations(prev => prev.map(c => c.id === id ? { ...c, title: editingTitle.trim() } : c));
+      }
+    } catch (error) {
+      console.error("Failed to rename conversation", error);
+    } finally {
+      setEditingConvId(null);
     }
   };
 
@@ -276,23 +312,51 @@ export default function ChatPage() {
             <div className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-3 px-2 mt-2">Recent Chats</div>
             {conversations.map((conv) => (
               <div key={conv.id} className="group relative flex items-center">
-                <button
-                  onClick={() => loadConversation(conv.id)}
-                  className={`w-full text-left px-3 py-2.5 pr-8 rounded text-sm truncate transition-colors ${
-                    conversationId === conv.id ? "bg-gray-800 text-white" : "text-gray-400 hover:bg-gray-800 hover:text-gray-200"
-                  }`}
-                >
-                  💬 {conv.title}
-                </button>
-                <button
-                  onClick={(e) => deleteConversation(conv.id, e)}
-                  className="absolute right-2 text-gray-500 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-opacity focus:outline-none"
-                  title="Delete Chat"
-                >
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                  </svg>
-                </button>
+                {editingConvId === conv.id ? (
+                  <input
+                    type="text"
+                    value={editingTitle}
+                    onChange={(e) => setEditingTitle(e.target.value)}
+                    onBlur={() => saveRename(conv.id)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") saveRename(conv.id);
+                      if (e.key === "Escape") setEditingConvId(null);
+                    }}
+                    autoFocus
+                    className="w-full bg-gray-800 text-white text-sm px-3 py-2 rounded focus:outline-none focus:ring-1 focus:ring-blue-500"
+                  />
+                ) : (
+                  <>
+                    <button
+                      onClick={() => loadConversation(conv.id)}
+                      className={`w-full text-left px-3 py-2.5 pr-14 rounded text-sm truncate transition-colors ${
+                        conversationId === conv.id ? "bg-gray-800 text-white" : "text-gray-400 hover:bg-gray-800 hover:text-gray-200"
+                      }`}
+                    >
+                      💬 {conv.title}
+                    </button>
+                    <div className="absolute right-2 flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                      <button
+                        onClick={(e) => startRenaming(conv, e)}
+                        className="text-gray-500 hover:text-blue-400 focus:outline-none p-1"
+                        title="Rename Chat"
+                      >
+                        <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
+                        </svg>
+                      </button>
+                      <button
+                        onClick={(e) => deleteConversation(conv.id, e)}
+                        className="text-gray-500 hover:text-red-500 focus:outline-none p-1"
+                        title="Delete Chat"
+                      >
+                        <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                        </svg>
+                      </button>
+                    </div>
+                  </>
+                )}
               </div>
             ))}
             {conversations.length === 0 && (
