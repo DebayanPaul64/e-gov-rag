@@ -184,11 +184,15 @@ export default function ChatPage() {
                     fetchConversations();
                   }
                 } else if (data.type === "content") {
-                  setMessages((prev) => {
-                    const newMessages = [...prev];
-                    newMessages[newMessages.length - 1].content += data.text;
-                    return newMessages;
-                  });
+                    setMessages((prev) => {
+                      const newMessages = [...prev];
+                      const lastIndex = newMessages.length - 1;
+                      newMessages[lastIndex] = {
+                        ...newMessages[lastIndex],
+                        content: newMessages[lastIndex].content + data.text
+                      };
+                      return newMessages;
+                    });
                 } else if (data.type === "sources") {
                   setMessages((prev) => {
                     const newMessages = [...prev];

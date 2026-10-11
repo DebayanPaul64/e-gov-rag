@@ -6,6 +6,7 @@ from google.genai import errors
 from dotenv import load_dotenv
 from core.database import SessionLocal
 from core.models import DocumentChunk
+from langdetect import detect
 
 # Load environment variables securely from the .env file
 load_dotenv()
@@ -14,32 +15,24 @@ load_dotenv()
 client = genai.Client()
 
 print("Loading Embedding Model (Strict Offline Mode)...")
-# FIX: Hardcode the library to strictly read from your local cache, bypassing any network checks.
 embedding_model = SentenceTransformer("paraphrase-multilingual-MiniLM-L12-v2", local_files_only=True)
 
-async def call_gemini_with_retry(prompt, max_retries=3):
-    """Helper function to call Gemini asynchronously with exponential backoff."""
-    base_delay = 2 
-    for attempt in range(max_retries):
-        try:
-            response = await client.aio.models.generate_content(
-                model='gemini-3.8-flash',
-                contents=prompt,
-            )
-            return response
-        except errors.APIError as e:
-            if e.code in [503, 429] and attempt < max_retries - 1:
-                sleep_time = base_delay * (2 ** attempt)
-                print(f"⚠️ Gemini API {e.code} Error. Retrying in {sleep_time}s (Attempt {attempt + 1}/{max_retries})...")
-                await asyncio.sleep(sleep_time)
-            else:
-                raise e
-
 async def translate_query_to_english(query):
-    """Translates user query to English asynchronously."""
+    """Translates user query to English only if necessary."""
+    try:
+        # Instantly bypass the LLM if the query is already English
+        if detect(query) == 'en':
+            return query
+    except Exception:
+        pass # Fallback to LLM if detection fails
+        
     prompt = f"Translate the following text to English. If it is already in English, return the exact same text. Return ONLY the English translation, no other words.\n\nText: {query}"
     try:
-        response = await call_gemini_with_retry(prompt, max_retries=3)
+        # Use a faster, lighter model for the translation step
+        response = await client.aio.models.generate_content(
+            model='gemini-3.5-flash-lite',
+            contents=prompt,
+        )
         return response.text.strip()
     except Exception as e:
         print(f"Translation failed: {e}")
@@ -100,8 +93,8 @@ async def ask_government_assistant_stream(query):
     Original Query: {query}
     """
     
-    async def resilient_stream_generator(max_retries=4):
-        base_delay = 2
+    async def resilient_stream_generator(max_retries=2):
+        base_delay = 1
         for attempt in range(max_retries):
             try:
                 stream = await client.aio.models.generate_content_stream(
@@ -116,7 +109,7 @@ async def ask_government_assistant_stream(query):
             except errors.APIError as e:
                 if e.code in [503, 429] and not first_chunk_yielded and attempt < max_retries - 1:
                     sleep_time = base_delay * (2 ** attempt)
-                    print(f"⚠️ Gemini Streaming {e.code} Error. Retrying connection in {sleep_time}s (Attempt {attempt + 1}/{max_retries})...")
+                    print(f"⚠️ API {e.code} Error. Retrying in {sleep_time}s (Attempt {attempt + 1}/{max_retries})...")
                     await asyncio.sleep(sleep_time)
                 else:
                     raise e
