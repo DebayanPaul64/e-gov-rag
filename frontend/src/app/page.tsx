@@ -111,6 +111,28 @@ export default function ChatPage() {
     setIsPdfFullScreen(false);
   };
 
+  const deleteConversation = async (id: number, e: React.MouseEvent) => {
+    e.stopPropagation(); // Prevents loading the conversation when clicking delete
+    if (!session?.user?.email) return;
+    
+    if (!confirm("Are you sure you want to delete this chat?")) return;
+
+    try {
+      const res = await fetch(`http://localhost:8000/api/conversations/${id}?user_email=${session.user.email}`, {
+        method: 'DELETE',
+      });
+      
+      if (res.ok) {
+        setConversations(prev => prev.filter(c => c.id !== id));
+        if (conversationId === id) {
+          createNewChat();
+        }
+      }
+    } catch (error) {
+      console.error("Failed to delete conversation", error);
+    }
+  };
+
   if (status === "loading") {
     return <div className="flex h-screen items-center justify-center bg-gray-50 text-gray-600 font-medium">Verifying secure session...</div>;
   }
@@ -184,19 +206,23 @@ export default function ChatPage() {
                     fetchConversations();
                   }
                 } else if (data.type === "content") {
-                    setMessages((prev) => {
-                      const newMessages = [...prev];
-                      const lastIndex = newMessages.length - 1;
-                      newMessages[lastIndex] = {
-                        ...newMessages[lastIndex],
-                        content: newMessages[lastIndex].content + data.text
-                      };
-                      return newMessages;
-                    });
+                  setMessages((prev) => {
+                    const newMessages = [...prev];
+                    const lastIndex = newMessages.length - 1;
+                    newMessages[lastIndex] = {
+                      ...newMessages[lastIndex],
+                      content: newMessages[lastIndex].content + data.text
+                    };
+                    return newMessages;
+                  });
                 } else if (data.type === "sources") {
                   setMessages((prev) => {
                     const newMessages = [...prev];
-                    newMessages[newMessages.length - 1].sources = data.sources;
+                    const lastIndex = newMessages.length - 1;
+                    newMessages[lastIndex] = {
+                      ...newMessages[lastIndex],
+                      sources: data.sources
+                    };
                     return newMessages;
                   });
                 }
@@ -210,7 +236,11 @@ export default function ChatPage() {
     } catch (error) {
       setMessages((prev) => {
         const newMessages = [...prev];
-        newMessages[newMessages.length - 1].content = "Error connecting to the streaming server.";
+        const lastIndex = newMessages.length - 1;
+        newMessages[lastIndex] = {
+          ...newMessages[lastIndex],
+          content: "Error connecting to the streaming server."
+        };
         return newMessages;
       });
     } finally {
@@ -245,15 +275,25 @@ export default function ChatPage() {
           <div className="flex-1 overflow-y-auto p-3 space-y-1">
             <div className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-3 px-2 mt-2">Recent Chats</div>
             {conversations.map((conv) => (
-              <button
-                key={conv.id}
-                onClick={() => loadConversation(conv.id)}
-                className={`w-full text-left px-3 py-2.5 rounded text-sm truncate transition-colors ${
-                  conversationId === conv.id ? "bg-gray-800 text-white" : "text-gray-400 hover:bg-gray-800 hover:text-gray-200"
-                }`}
-              >
-                💬 {conv.title}
-              </button>
+              <div key={conv.id} className="group relative flex items-center">
+                <button
+                  onClick={() => loadConversation(conv.id)}
+                  className={`w-full text-left px-3 py-2.5 pr-8 rounded text-sm truncate transition-colors ${
+                    conversationId === conv.id ? "bg-gray-800 text-white" : "text-gray-400 hover:bg-gray-800 hover:text-gray-200"
+                  }`}
+                >
+                  💬 {conv.title}
+                </button>
+                <button
+                  onClick={(e) => deleteConversation(conv.id, e)}
+                  className="absolute right-2 text-gray-500 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-opacity focus:outline-none"
+                  title="Delete Chat"
+                >
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                  </svg>
+                </button>
+              </div>
             ))}
             {conversations.length === 0 && (
               <div className="text-sm text-gray-500 px-2 italic">No previous chats.</div>

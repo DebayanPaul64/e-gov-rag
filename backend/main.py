@@ -168,3 +168,25 @@ def get_conversation_messages(conversation_id: int, user_email: str):
         return [{"role": m.role, "content": m.content, "sources": m.sources} for m in messages]
     finally:
         db.close()
+
+@app.delete("/api/conversations/{conversation_id}")
+def delete_conversation(conversation_id: int, user_email: str):
+    db = SessionLocal()
+    try:
+        user = db.query(User).filter(User.email == user_email).first()
+        if not user:
+            raise HTTPException(status_code=404, detail="User not found")
+            
+        conversation = db.query(Conversation).filter(
+            Conversation.id == conversation_id, 
+            Conversation.user_id == user.id
+        ).first()
+        
+        if not conversation:
+            raise HTTPException(status_code=404, detail="Conversation not found")
+            
+        db.delete(conversation)
+        db.commit()
+        return {"message": "Conversation deleted successfully"}
+    finally:
+        db.close()
