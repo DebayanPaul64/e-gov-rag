@@ -1,5 +1,6 @@
 import os
 import asyncio
+import urllib.parse
 from sentence_transformers import SentenceTransformer
 from google import genai
 from google.genai import errors
@@ -20,15 +21,13 @@ embedding_model = SentenceTransformer("paraphrase-multilingual-MiniLM-L12-v2", l
 async def translate_query_to_english(query):
     """Translates user query to English only if necessary."""
     try:
-        # Instantly bypass the LLM if the query is already English
         if detect(query) == 'en':
             return query
     except Exception:
-        pass # Fallback to LLM if detection fails
+        pass 
         
     prompt = f"Translate the following text to English. If it is already in English, return the exact same text. Return ONLY the English translation, no other words.\n\nText: {query}"
     try:
-        # Use a faster, lighter model for the translation step
         response = await client.aio.models.generate_content(
             model='gemini-3.5-flash-lite',
             contents=prompt,
@@ -51,7 +50,12 @@ def _sync_retrieve_context(query, top_k):
         context_pieces = []
         sources = []
         for res in results:
-            piece = f"\n{res.text}"
+            # 1. Create a URL-safe string to prevent Markdown breakage (handles spaces and parentheses)
+            safe_source = urllib.parse.quote(res.source)
+            
+            # 2. Inject the explicit metadata directly into the chunk so the LLM knows exactly what to cite
+            piece = f"--- DOCUMENT: {res.source} (Page {res.page}) | URL: {safe_source}#page={res.page} ---\n{res.text}\n"
+            
             context_pieces.append(piece)
             sources.append(f"{res.source} (Page {res.page})")
             
@@ -72,20 +76,16 @@ async def ask_government_assistant_stream(query):
     You are an official e-Gov AI Assistant. Answer the user's query using ONLY the provided context.
     If the answer is not in the context, say "I cannot find the answer in the official documents."
     
-    MULTILINGUAL INSTRUCTION: Detect the language of the user's ORIGINAL query. You MUST generate your final response entirely in the exact same language as the user's original query (e.g., if the query is in Hindi, respond in Hindi; if in Bengali, respond in Bengali). Translate the provided English context accurately into the user's language.
+    MULTILINGUAL INSTRUCTION: Detect the language of the user's ORIGINAL query. You MUST generate your final response entirely in the exact same language as the user's original query. Translate the provided English context accurately into the user's language.
     
     CRITICAL INSTRUCTION FOR CITATIONS: 
     You MUST cite your sources inline for every claim. 
-    Format your citations EXACTLY as clean, standard Markdown links. 
-    - The link text should be the document name and page.
-    - The link URL should be the document name appended with #page=NUMBER.
+    Format your citations EXACTLY as clean, standard Markdown links using the provided DOCUMENT and URL metadata in the context.
+    - The link text should be the DOCUMENT name and page.
+    - The link URL should be the exact URL provided in the context header for that chunk.
     
     Correct Example: 
     "The funding pattern is 100% [dp-eng-23-24.pdf (Page 229)](dp-eng-23-24.pdf#page=229)."
-    
-    Incorrect Examples (DO NOT DO THIS):
-    "[[dp-eng-23-24.pdf (Page 229)](...)]" (Do not use double brackets)
-    "[dp-eng-23-24.pdf (Page 229)](...)]" (Do not leave trailing brackets)
     
     Context:
     {context_text}
