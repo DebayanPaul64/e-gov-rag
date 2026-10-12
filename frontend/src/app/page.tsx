@@ -30,6 +30,13 @@ export default function ChatPage() {
   const [editingConvId, setEditingConvId] = useState<number | null>(null);
   const [editingTitle, setEditingTitle] = useState<string>("");
 
+  // States for Login Modal
+  const [showLoginModal, setShowLoginModal] = useState(false);
+  const [loginEmail, setLoginEmail] = useState("");
+  const [loginPassword, setLoginPassword] = useState("");
+  const [loginError, setLoginError] = useState("");
+  const [isLoggingIn, setIsLoggingIn] = useState(false);
+
   const [pdfWidth, setPdfWidth] = useState(550);
   const [isDragging, setIsDragging] = useState(false);
   const [isPdfFullScreen, setIsPdfFullScreen] = useState(false);
@@ -169,29 +176,38 @@ export default function ChatPage() {
     }
   };
 
-  if (status === "loading") {
-    return <div className="flex h-screen items-center justify-center bg-gray-50 text-gray-600 font-medium">Verifying secure session...</div>;
-  }
+  const handleLoginSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setIsLoggingIn(true);
+    setLoginError("");
 
-  if (!session) {
-    return (
-      <div className="flex h-screen flex-col items-center justify-center bg-gray-50">
-        <div className="max-w-md w-full bg-white p-8 rounded-xl shadow-md text-center border border-gray-200">
-          <h1 className="text-2xl font-bold text-gray-800 mb-2">e-Gov AI Assistant</h1>
-          <p className="text-gray-600 mb-8 text-sm">Secure access required. Please sign in to query official government documents.</p>
-          <button 
-            onClick={() => signIn()} 
-            className="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 px-4 rounded-lg transition-colors"
-          >
-            Sign In to Continue
-          </button>
-        </div>
-      </div>
-    );
-  }
+    try {
+      const res = await signIn("credentials", {
+        redirect: false,
+        username: loginEmail,
+        email: loginEmail,
+        password: loginPassword,
+      });
+
+      if (res?.error) {
+        setLoginError("Sign in failed. Check the details you provided are correct.");
+      } else {
+        setShowLoginModal(false);
+      }
+    } catch (error) {
+      setLoginError("An unexpected error occurred. Please try again.");
+    } finally {
+      setIsLoggingIn(false);
+    }
+  };
 
   const sendMessage = async () => {
     if (!input.trim()) return;
+
+    if (!session) {
+      setShowLoginModal(true);
+      return;
+    }
 
     const userMsg = input.trim();
     setInput("");
@@ -275,7 +291,7 @@ export default function ChatPage() {
         const lastIndex = newMessages.length - 1;
         newMessages[lastIndex] = {
           ...newMessages[lastIndex],
-          content: "Error connecting to the streaming server."
+          content: "Error connecting to the streaming server. Please try again."
         };
         return newMessages;
       });
@@ -284,7 +300,18 @@ export default function ChatPage() {
     }
   };
 
-  const sidebarW = isSidebarOpen && !isPdfFullScreen ? 256 : 0;
+  if (status === "loading") {
+    return (
+      <div className="flex h-screen items-center justify-center bg-slate-50">
+        <div className="flex flex-col items-center gap-3">
+          <div className="w-8 h-8 border-4 border-orange-500 border-t-transparent rounded-full animate-spin"></div>
+          <p className="text-slate-500 font-medium tracking-wide">Initializing session...</p>
+        </div>
+      </div>
+    );
+  }
+
+  const sidebarW = isSidebarOpen && !isPdfFullScreen ? 260 : 0;
   const currentChatWidth = (activePdfUrl && !isPdfFullScreen) 
     ? windowWidth - sidebarW - pdfWidth 
     : windowWidth - sidebarW;
@@ -292,24 +319,88 @@ export default function ChatPage() {
   const headerOpacity = Math.max(0, Math.min(1, (currentChatWidth - 250) / 300));
 
   return (
-    <div className="flex h-screen bg-gray-50 overflow-hidden">
-      {/* Sidebar */}
-      <div 
-        className={`bg-gray-900 text-white flex flex-col flex-shrink-0 transition-all duration-300 ease-in-out ${
-          isSidebarOpen && !isPdfFullScreen ? "w-64" : "w-0"
-        } overflow-hidden z-20`}
-      >
-        <div className="w-64 h-full flex flex-col">
-          <div className="p-4 border-b border-gray-800">
+    <div className="flex h-screen bg-slate-50 overflow-hidden font-sans relative">
+      
+      {/* Login Modal Overlay */}
+      {showLoginModal && (
+        <div className="absolute inset-0 z-[100] flex items-center justify-center bg-slate-900/40 backdrop-blur-sm transition-all duration-300 px-4">
+          <div className="max-w-md w-full bg-white p-8 rounded-3xl shadow-2xl border border-slate-100 text-center animate-in fade-in zoom-in-95 duration-200">
+            <div className="w-16 h-16 bg-slate-50 rounded-2xl flex items-center justify-center mx-auto mb-5 shadow-sm border border-slate-100">
+              <svg className="w-8 h-8 text-orange-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
+              </svg>
+            </div>
+            <h2 className="text-3xl font-extrabold text-slate-800 mb-2 tracking-tight">Yojna<span className="text-orange-500">AI</span></h2>
+            <p className="text-slate-500 mb-6 text-sm leading-relaxed">Secure access required. Please sign in to query official Indian government schemes and welfare documents.</p>
+            
+            <form onSubmit={handleLoginSubmit} className="space-y-4 text-left">
+              {loginError && (
+                <div className="p-3 bg-red-50 border border-red-200 text-red-600 rounded-xl text-sm font-medium text-center">
+                  {loginError}
+                </div>
+              )}
+              <div>
+                <label className="block text-sm font-semibold text-slate-700 mb-1">Email</label>
+                <input 
+                  type="email" 
+                  value={loginEmail}
+                  onChange={e => setLoginEmail(e.target.value)}
+                  required
+                  className="w-full px-4 py-3 rounded-xl bg-slate-50 border border-slate-200 focus:outline-none focus:ring-2 focus:ring-orange-500/20 focus:border-orange-500 transition-all text-slate-800"
+                  placeholder="admin@egov.local"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-semibold text-slate-700 mb-1">Password</label>
+                <input 
+                  type="password" 
+                  value={loginPassword}
+                  onChange={e => setLoginPassword(e.target.value)}
+                  required
+                  className="w-full px-4 py-3 rounded-xl bg-slate-50 border border-slate-200 focus:outline-none focus:ring-2 focus:ring-orange-500/20 focus:border-orange-500 transition-all text-slate-800"
+                  placeholder="••••••••"
+                />
+              </div>
+              <button 
+                type="submit" 
+                disabled={isLoggingIn}
+                className="w-full mt-2 bg-slate-900 hover:bg-slate-800 disabled:bg-slate-700 text-white font-semibold py-3.5 px-4 rounded-xl transition-all shadow-md active:scale-[0.98] flex justify-center items-center gap-2"
+              >
+                {isLoggingIn ? (
+                  <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+                ) : "Sign In"}
+              </button>
+            </form>
+            
             <button 
-              onClick={createNewChat}
-              className="w-full bg-blue-600 hover:bg-blue-700 text-white font-medium py-2 px-4 rounded transition-colors flex items-center justify-center gap-2"
+              type="button" 
+              onClick={() => setShowLoginModal(false)}
+              className="mt-5 text-sm text-slate-400 hover:text-slate-700 font-medium transition-colors w-full"
             >
-              <span>+</span> New Chat
+              Cancel
             </button>
           </div>
-          <div className="flex-1 overflow-y-auto p-3 space-y-1">
-            <div className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-3 px-2 mt-2">Recent Chats</div>
+        </div>
+      )}
+
+      {/* Sidebar */}
+      <div 
+        className={`bg-slate-900 text-slate-300 flex flex-col flex-shrink-0 transition-all duration-300 ease-in-out ${
+          isSidebarOpen && !isPdfFullScreen ? "w-[260px]" : "w-0"
+        } overflow-hidden z-20 shadow-xl`}
+      >
+        <div className="w-[260px] h-full flex flex-col">
+          <div className="p-4 pt-6">
+            <button 
+              onClick={createNewChat}
+              className="w-full bg-orange-500 hover:bg-orange-600 text-white font-semibold py-3 px-4 rounded-xl transition-all flex items-center justify-center gap-2 shadow-sm active:scale-[0.98]"
+            >
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4"/></svg>
+              New Chat
+            </button>
+          </div>
+          <div className="flex-1 overflow-y-auto p-3 space-y-1 custom-scrollbar">
+            <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-3 px-3 mt-4">Recent Conversations</div>
             {conversations.map((conv) => (
               <div key={conv.id} className="group relative flex items-center">
                 {editingConvId === conv.id ? (
@@ -323,36 +414,35 @@ export default function ChatPage() {
                       if (e.key === "Escape") setEditingConvId(null);
                     }}
                     autoFocus
-                    className="w-full bg-gray-800 text-white text-sm px-3 py-2 rounded focus:outline-none focus:ring-1 focus:ring-blue-500"
+                    className="w-full bg-slate-800 text-white text-sm px-3 py-2.5 rounded-lg focus:outline-none focus:ring-1 focus:ring-orange-500"
                   />
                 ) : (
                   <>
                     <button
                       onClick={() => loadConversation(conv.id)}
-                      className={`w-full text-left px-3 py-2.5 pr-14 rounded text-sm truncate transition-colors ${
-                        conversationId === conv.id ? "bg-gray-800 text-white" : "text-gray-400 hover:bg-gray-800 hover:text-gray-200"
+                      className={`w-full text-left px-3 py-2.5 pr-16 rounded-lg text-sm truncate transition-colors flex items-center gap-2 ${
+                        conversationId === conv.id 
+                          ? "bg-slate-800 text-white font-medium shadow-sm" 
+                          : "text-slate-400 hover:bg-slate-800/50 hover:text-slate-200"
                       }`}
                     >
-                      💬 {conv.title}
+                      <svg className="w-4 h-4 shrink-0 opacity-70" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"/></svg>
+                      <span className="truncate">{conv.title}</span>
                     </button>
-                    <div className="absolute right-2 flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                    <div className="absolute right-2 flex items-center gap-1.5 opacity-0 group-hover:opacity-100 transition-opacity">
                       <button
                         onClick={(e) => startRenaming(conv, e)}
-                        className="text-gray-500 hover:text-blue-400 focus:outline-none p-1"
-                        title="Rename Chat"
+                        className="text-slate-500 hover:text-blue-400 focus:outline-none p-1 rounded-md hover:bg-slate-700"
+                        title="Rename"
                       >
-                        <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
-                        </svg>
+                        <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" /></svg>
                       </button>
                       <button
                         onClick={(e) => deleteConversation(conv.id, e)}
-                        className="text-gray-500 hover:text-red-500 focus:outline-none p-1"
-                        title="Delete Chat"
+                        className="text-slate-500 hover:text-red-400 focus:outline-none p-1 rounded-md hover:bg-slate-700"
+                        title="Delete"
                       >
-                        <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                        </svg>
+                        <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
                       </button>
                     </div>
                   </>
@@ -360,8 +450,38 @@ export default function ChatPage() {
               </div>
             ))}
             {conversations.length === 0 && (
-              <div className="text-sm text-gray-500 px-2 italic">No previous chats.</div>
+              <div className="text-sm text-slate-500 px-3 py-4 italic">
+                {!session ? "Sign in to view history." : "No previous chats."}
+              </div>
             )}
+          </div>
+          
+          {/* User Profile Area in Sidebar */}
+          <div className="p-4 border-t border-slate-800 bg-slate-900/50">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-3 overflow-hidden">
+                <div className="w-8 h-8 rounded-full bg-slate-700 flex items-center justify-center text-white font-bold shrink-0">
+                  {session?.user?.name?.charAt(0) || 'G'}
+                </div>
+                <span className="text-sm font-medium text-slate-300 truncate">{session?.user?.name || 'Guest User'}</span>
+              </div>
+              {session ? (
+                <button 
+                  onClick={() => signOut()}
+                  className="text-slate-500 hover:text-white p-2 rounded-lg hover:bg-slate-800 transition-colors"
+                  title="Sign Out"
+                >
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" /></svg>
+                </button>
+              ) : (
+                <button 
+                  onClick={() => setShowLoginModal(true)}
+                  className="text-xs font-semibold text-orange-400 hover:text-orange-300 bg-slate-800 hover:bg-slate-700 px-3 py-1.5 rounded-md transition-colors"
+                >
+                  Sign In
+                </button>
+              )}
+            </div>
           </div>
         </div>
       </div>
@@ -369,8 +489,11 @@ export default function ChatPage() {
       {/* Main Chat Interface */}
       <div className={`flex flex-col flex-1 transition-all duration-300 min-w-0 overflow-hidden ${isPdfFullScreen ? "hidden" : "flex"}`}>
         
+        {/* Top Tricolor Strip */}
+        <div className="h-1 w-full bg-gradient-to-r from-orange-500 via-white to-green-600 shrink-0 z-50" />
+
         {/* Header */}
-        <header className="bg-white text-gray-800 h-[72px] shadow-sm border-b border-gray-200 z-10 shrink-0 overflow-hidden relative">
+        <header className="bg-white/80 backdrop-blur-md text-slate-800 h-[68px] shadow-sm border-b border-slate-200 z-10 shrink-0 overflow-hidden relative">
           <div 
             className="absolute inset-0 flex justify-between items-center px-4 min-w-[500px]"
             style={{ 
@@ -382,96 +505,131 @@ export default function ChatPage() {
             <div className="flex items-center gap-3">
               <button 
                 onClick={() => setIsSidebarOpen(!isSidebarOpen)}
-                className="p-1 text-gray-500 hover:text-blue-700 transition-colors focus:outline-none"
+                className="p-1.5 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition-colors focus:outline-none"
                 title="Toggle Sidebar"
               >
-                <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
-                </svg>
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" /></svg>
               </button>
-              <h1 className="text-xl font-bold text-blue-700">e-Gov AI Assistant</h1>
-              <span className="bg-blue-100 text-blue-800 text-xs px-2 py-1 rounded font-medium">RAG Powered</span>
+              <h1 className="text-xl font-extrabold text-slate-800 tracking-tight">Yojna<span className="text-orange-500">AI</span></h1>
+              <span className="bg-green-50 border border-green-200 text-green-700 text-[10px] uppercase tracking-wider px-2 py-0.5 rounded-full font-bold ml-1">
+                RAG Powered
+              </span>
             </div>
-            <div className="flex items-center gap-4 text-sm font-medium">
-              <span className="text-gray-500">User: {session.user?.name}</span>
-              <button 
-                onClick={() => signOut()}
-                className="text-gray-600 hover:text-red-600 px-3 py-1.5 rounded transition-colors border border-gray-200 hover:border-red-200 hover:bg-red-50"
-              >
-                Sign Out
-              </button>
+            
+            {/* National Emblem / Government Motif placeholder */}
+            <div className="hidden md:flex items-center text-slate-400 opacity-60">
+              <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
+              </svg>
             </div>
           </div>
         </header>
 
-        <div className="flex-1 overflow-y-auto p-6 space-y-6">
+        {/* Chat Area */}
+        <div className="flex-1 overflow-y-auto p-4 md:p-6 space-y-6 scroll-smooth">
           {messages.length === 0 && !isLoading && (
-            <div className="h-full flex flex-col items-center justify-center text-gray-400 space-y-4">
-              <span className="text-4xl">🏛️</span>
-              <p>How can I assist you with government schemes today?</p>
-            </div>
-          )}
-          {messages.map((msg, idx) => (
-            <div key={idx} className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}>
-              <div className={`max-w-[85%] p-4 rounded-xl shadow-sm ${msg.role === "user" ? "bg-blue-600 text-white" : "bg-white border border-gray-200 text-gray-800"}`}>
-                
-                <div className="prose prose-sm max-w-none text-inherit overflow-hidden min-h-[24px]">
-                  {msg.role === "assistant" && msg.content === "" && isLoading ? (
-                    <span className="animate-pulse text-gray-500 font-medium flex items-center gap-2">
-                      <svg className="animate-spin h-4 w-4 text-gray-400" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                      </svg>
-                      Searching documents...
-                    </span>
-                  ) : (
-                    <ReactMarkdown
-                      components={{
-                        a: ({ node, href, children, ...props }) => {
-                          if (href && href.includes(".pdf")) {
-                            return (
-                              <button
-                                onClick={(e) => {
-                                  e.preventDefault();
-                                  setActivePdfUrl(`http://localhost:8000/pdfs/${href}`);
-                                  if (isPdfFullScreen) setIsPdfFullScreen(false);
-                                }}
-                                className="text-blue-600 hover:text-blue-800 font-semibold cursor-pointer underline decoration-blue-300 underline-offset-2 transition-colors inline"
-                              >
-                                {children}
-                              </button>
-                            );
-                          }
-                          return <a href={href} target="_blank" rel="noopener noreferrer" className="text-blue-600 underline" {...props}>{children}</a>;
-                        }
-                      }}
-                    >
-                      {msg.content}
-                    </ReactMarkdown>
-                  )}
-                </div>
+            <div className="h-full flex flex-col items-center justify-center text-slate-500 space-y-5 animate-in fade-in duration-700">
+              <div className="w-20 h-20 bg-orange-50 rounded-2xl flex items-center justify-center shadow-sm border border-orange-100/50">
+                 <svg className="w-10 h-10 text-orange-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
+                </svg>
+              </div>
+              <h2 className="text-2xl font-bold text-slate-800">Namaste!</h2>
+              <p className="text-center max-w-md text-slate-500 leading-relaxed">
+                I am YojnaAI, your digital assistant for official Indian government schemes, policies, and welfare programs. How can I help you today?
+              </p>
+              <div className="flex gap-2 flex-wrap justify-center mt-4 max-w-2xl">
+                {["What is PM Kisan?", "Schemes for teachers", "Eligibility for Ayushman Bharat"].map((suggestion, i) => (
+                  <button 
+                    key={i}
+                    onClick={() => setInput(suggestion)}
+                    className="bg-white border border-slate-200 text-slate-600 px-4 py-2 rounded-full text-sm hover:border-orange-300 hover:text-orange-600 transition-colors shadow-sm"
+                  >
+                    {suggestion}
+                  </button>
+                ))}
               </div>
             </div>
-          ))}
+          )}
+          
+          <div className="max-w-4xl mx-auto space-y-8 pb-4">
+            {messages.map((msg, idx) => (
+              <div key={idx} className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}>
+                <div className={`max-w-[85%] md:max-w-[75%] p-5 shadow-sm ${
+                  msg.role === "user" 
+                    ? "bg-slate-800 text-white rounded-2xl rounded-tr-sm" 
+                    : "bg-white border border-slate-200 text-slate-800 rounded-2xl rounded-tl-sm"
+                }`}>
+                  <div className="prose prose-sm md:prose-base max-w-none text-inherit overflow-hidden min-h-[24px]">
+                    {msg.role === "assistant" && msg.content === "" && isLoading ? (
+                      <span className="flex items-center gap-3 text-slate-500 font-medium">
+                        <div className="flex gap-1">
+                          <div className="w-2 h-2 rounded-full bg-orange-400 animate-bounce" style={{ animationDelay: '0ms' }}></div>
+                          <div className="w-2 h-2 rounded-full bg-orange-400 animate-bounce" style={{ animationDelay: '150ms' }}></div>
+                          <div className="w-2 h-2 rounded-full bg-orange-400 animate-bounce" style={{ animationDelay: '300ms' }}></div>
+                        </div>
+                        Reading official documents...
+                      </span>
+                    ) : (
+                      <ReactMarkdown
+                        components={{
+                          a: ({ node, href, children, ...props }) => {
+                            if (href && href.includes(".pdf")) {
+                              return (
+                                <button
+                                  onClick={(e) => {
+                                    e.preventDefault();
+                                    setActivePdfUrl(`http://localhost:8000/pdfs/${href}`);
+                                    if (isPdfFullScreen) setIsPdfFullScreen(false);
+                                  }}
+                                  className="inline-flex items-center gap-1 font-semibold text-orange-600 hover:text-orange-700 bg-orange-50 hover:bg-orange-100 px-1.5 py-0.5 rounded transition-colors group"
+                                >
+                                  <svg className="w-3.5 h-3.5 opacity-70 group-hover:opacity-100" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
+                                  {children}
+                                </button>
+                              );
+                            }
+                            return <a href={href} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:text-blue-800 underline decoration-blue-200 underline-offset-2" {...props}>{children}</a>;
+                          }
+                        }}
+                      >
+                        {msg.content}
+                      </ReactMarkdown>
+                    )}
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
 
-        <div className="p-4 bg-white border-t border-gray-200">
-          <div className="flex gap-2">
-            <input
-              type="text"
+        {/* Input Area */}
+        <div className="p-4 bg-slate-50 border-t border-slate-200">
+          <div className="max-w-4xl mx-auto relative flex items-end gap-2 bg-white border border-slate-300 rounded-2xl p-2 shadow-sm focus-within:ring-2 focus-within:ring-orange-500/20 focus-within:border-orange-500 transition-all">
+            <textarea
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && sendMessage()}
-              placeholder="e.g., What is PM Kisan? / पीएम किसान क्या है? / পিএম কিষান কি?"
-              className="flex-1 p-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-black bg-gray-50"
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.shiftKey) {
+                  e.preventDefault();
+                  sendMessage();
+                }
+              }}
+              placeholder="Ask about PM Kisan, Ayushman Bharat, or other schemes..."
+              className="flex-1 max-h-32 min-h-[44px] p-2.5 bg-transparent resize-none focus:outline-none text-slate-800 placeholder-slate-400 text-base"
+              rows={1}
             />
             <button
               onClick={sendMessage}
-              disabled={isLoading}
-              className="bg-blue-600 hover:bg-blue-700 text-white px-6 py-3 rounded-lg font-medium disabled:opacity-50 transition-colors shrink-0"
+              disabled={isLoading || !input.trim()}
+              className="mb-1 mr-1 bg-orange-500 hover:bg-orange-600 disabled:bg-slate-200 disabled:text-slate-400 text-white p-2.5 rounded-xl font-medium transition-colors shrink-0 flex items-center justify-center"
+              title="Send Message"
             >
-              Send
+              <svg className="w-5 h-5 translate-x-px translate-y-px" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" /></svg>
             </button>
+          </div>
+          <div className="text-center mt-2 text-xs text-slate-400">
+            YojnaAI retrieves information strictly from official Indian Government documents.
           </div>
         </div>
       </div>
@@ -483,42 +641,51 @@ export default function ChatPage() {
           {!isPdfFullScreen && (
             <div
               onMouseDown={(e) => { e.preventDefault(); setIsDragging(true); }}
-              className={`w-1.5 cursor-col-resize z-20 transition-colors ${
-                isDragging ? "bg-blue-500" : "bg-gray-300 hover:bg-blue-400"
+              className={`w-1.5 cursor-col-resize z-20 transition-colors flex items-center justify-center group ${
+                isDragging ? "bg-orange-500" : "bg-slate-200 hover:bg-orange-300"
               }`}
-            />
+            >
+              <div className="h-8 w-1 rounded-full bg-slate-400 group-hover:bg-white transition-colors" />
+            </div>
           )}
 
           {/* Document Viewer */}
           <div 
             style={{ width: isPdfFullScreen ? "100%" : `${pdfWidth}px` }}
-            className={`h-full flex flex-col relative shadow-2xl bg-gray-900 ${
+            className={`h-full flex flex-col relative shadow-2xl bg-white border-l border-slate-200 ${
               !isDragging ? "transition-all duration-300" : ""
             }`}
           >
-            <div className="bg-gray-800 text-gray-200 p-3 flex justify-between items-center text-sm border-b border-gray-700 z-10 shrink-0">
-              <span className="truncate pl-2 font-bold text-gray-100">Document Viewer</span>
+            <div className="bg-slate-50 text-slate-700 p-3 flex justify-between items-center text-sm border-b border-slate-200 z-10 shrink-0">
+              <div className="flex items-center gap-2 pl-2">
+                <svg className="w-4 h-4 text-orange-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
+                <span className="font-bold tracking-wide">Document Viewer</span>
+              </div>
               <div className="flex items-center gap-2 shrink-0">
                 <button 
                   onClick={() => setIsPdfFullScreen(!isPdfFullScreen)}
-                  className="bg-gray-700 hover:bg-gray-600 text-gray-200 px-3 py-1.5 rounded transition-colors text-xs font-semibold"
+                  className="text-slate-500 hover:bg-slate-200 hover:text-slate-800 px-3 py-1.5 rounded-lg transition-colors text-xs font-semibold flex items-center gap-1.5"
                 >
-                  {isPdfFullScreen ? "◨ Split View" : "⛶ Fullscreen"}
+                  {isPdfFullScreen ? (
+                    <><svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19V6l12-3v13M9 19c-1.105 0-2-.895-2-2V7c0-1.105.895-2 2-2h12c1.105 0 2 .895 2 2v10c0 1.105-.895 2-2 2H9z" /></svg> Split View</>
+                  ) : (
+                    <><svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4" /></svg> Fullscreen</>
+                  )}
                 </button>
                 <button 
                   onClick={() => {
                     setActivePdfUrl(null);
                     setIsPdfFullScreen(false);
                   }}
-                  className="bg-gray-700 hover:bg-red-600 text-gray-200 hover:text-white px-3 py-1.5 rounded transition-colors text-xs font-semibold"
+                  className="text-slate-500 hover:bg-red-50 hover:text-red-600 px-3 py-1.5 rounded-lg transition-colors text-xs font-semibold flex items-center gap-1"
                 >
-                  ✕ Close
+                  <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg> Close
                 </button>
               </div>
             </div>
             <iframe 
               src={activePdfUrl} 
-              className="flex-1 w-full h-full border-none bg-gray-100"
+              className="flex-1 w-full h-full border-none bg-slate-100"
               title="PDF Document Viewer"
               style={{ pointerEvents: isDragging ? "none" : "auto" }}
             />
