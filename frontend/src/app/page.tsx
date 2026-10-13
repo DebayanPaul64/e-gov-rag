@@ -30,12 +30,18 @@ export default function ChatPage() {
   const [editingConvId, setEditingConvId] = useState<number | null>(null);
   const [editingTitle, setEditingTitle] = useState<string>("");
 
+  // States for Inline Message Editing
+  const [editingMsgIdx, setEditingMsgIdx] = useState<number | null>(null);
+  const [editingMsgText, setEditingMsgText] = useState("");
+
   // States for Login Modal
   const [showLoginModal, setShowLoginModal] = useState(false);
   const [loginEmail, setLoginEmail] = useState("");
   const [loginPassword, setLoginPassword] = useState("");
   const [loginError, setLoginError] = useState("");
   const [isLoggingIn, setIsLoggingIn] = useState(false);
+
+  const [copiedIndex, setCopiedIndex] = useState<number | null>(null);
 
   const [pdfWidth, setPdfWidth] = useState(550);
   const [isDragging, setIsDragging] = useState(false);
@@ -100,6 +106,7 @@ export default function ChatPage() {
     setConversationId(id);
     setActivePdfUrl(null);
     setIsPdfFullScreen(false);
+    setEditingMsgIdx(null);
     try {
       const res = await fetch(`http://localhost:8000/api/conversations/${id}/messages?user_email=${session?.user?.email}`);
       if (res.ok) {
@@ -120,6 +127,7 @@ export default function ChatPage() {
     setMessages([]);
     setActivePdfUrl(null);
     setIsPdfFullScreen(false);
+    setEditingMsgIdx(null);
   };
 
   const deleteConversation = async (id: number, e: React.MouseEvent) => {
@@ -201,29 +209,35 @@ export default function ChatPage() {
     }
   };
 
-  const sendMessage = async () => {
-    if (!input.trim()) return;
-
-    if (!session) {
-      setShowLoginModal(true);
-      return;
+  const handleCopy = async (content: string, idx: number) => {
+    try {
+      await navigator.clipboard.writeText(content);
+      setCopiedIndex(idx);
+      setTimeout(() => setCopiedIndex(null), 2000);
+    } catch (err) {
+      console.error("Failed to copy", err);
     }
+  };
 
-    const userMsg = input.trim();
-    setInput("");
-    
-    setMessages((prev) => [...prev, { role: "user", content: userMsg }]);
-    setMessages((prev) => [...prev, { role: "assistant", content: "", sources: [] }]);
-    
+  const startEditing = (idx: number, content: string) => {
+    setEditingMsgIdx(idx);
+    setEditingMsgText(content);
+  };
+
+  const cancelEditing = () => {
+    setEditingMsgIdx(null);
+    setEditingMsgText("");
+  };
+
+  const streamAnswer = async (queryText: string, aiMsgIndex: number) => {
     setIsLoading(true); 
-
     try {
       const res = await fetch("http://localhost:8000/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ 
-          query: userMsg,
-          user_email: session.user?.email,
+          query: queryText,
+          user_email: session?.user?.email,
           conversation_id: conversationId
         }),
       });
@@ -260,21 +274,23 @@ export default function ChatPage() {
                 } else if (data.type === "content") {
                   setMessages((prev) => {
                     const newMessages = [...prev];
-                    const lastIndex = newMessages.length - 1;
-                    newMessages[lastIndex] = {
-                      ...newMessages[lastIndex],
-                      content: newMessages[lastIndex].content + data.text
-                    };
+                    if (newMessages[aiMsgIndex]) {
+                      newMessages[aiMsgIndex] = {
+                        ...newMessages[aiMsgIndex],
+                        content: newMessages[aiMsgIndex].content + data.text
+                      };
+                    }
                     return newMessages;
                   });
                 } else if (data.type === "sources") {
                   setMessages((prev) => {
                     const newMessages = [...prev];
-                    const lastIndex = newMessages.length - 1;
-                    newMessages[lastIndex] = {
-                      ...newMessages[lastIndex],
-                      sources: data.sources
-                    };
+                    if (newMessages[aiMsgIndex]) {
+                      newMessages[aiMsgIndex] = {
+                        ...newMessages[aiMsgIndex],
+                        sources: data.sources
+                      };
+                    }
                     return newMessages;
                   });
                 }
@@ -288,16 +304,62 @@ export default function ChatPage() {
     } catch (error) {
       setMessages((prev) => {
         const newMessages = [...prev];
-        const lastIndex = newMessages.length - 1;
-        newMessages[lastIndex] = {
-          ...newMessages[lastIndex],
-          content: "Error connecting to the streaming server. Please try again."
-        };
+        if (newMessages[aiMsgIndex]) {
+          newMessages[aiMsgIndex] = {
+            ...newMessages[aiMsgIndex],
+            content: "Error connecting to the streaming server. Please try again."
+          };
+        }
         return newMessages;
       });
     } finally {
       setIsLoading(false);
     }
+  };
+
+  const handleTryAgain = (aiIdx: number) => {
+    const prevMsg = messages[aiIdx - 1];
+    if (prevMsg && prevMsg.role === "user") {
+      setMessages(prev => {
+        const next = [...prev];
+        next[aiIdx] = { role: "assistant", content: "", sources: [] };
+        return next;
+      });
+      streamAnswer(prevMsg.content, aiIdx);
+    }
+  };
+
+  const submitEdit = (userIdx: number) => {
+    if (!editingMsgText.trim()) return;
+    const newText = editingMsgText.trim();
+    setEditingMsgIdx(null);
+    
+    // Truncate the chat history up to the edited message and set up the new stream slot
+    const newAiIdx = userIdx + 1;
+    setMessages(prev => {
+      const next = prev.slice(0, userIdx); 
+      next.push({ role: "user", content: newText }); 
+      next.push({ role: "assistant", content: "", sources: [] });
+      return next;
+    });
+    
+    streamAnswer(newText, newAiIdx);
+  };
+
+  const sendMessage = () => {
+    if (!input.trim()) return;
+    if (!session) {
+      setShowLoginModal(true);
+      return;
+    }
+    
+    const userMsg = input.trim();
+    setInput("");
+    
+    const newAiIdx = messages.length + 1;
+    setMessages((prev) => [...prev, { role: "user", content: userMsg }, { role: "assistant", content: "", sources: [] }]);
+    
+    streamAnswer(userMsg, newAiIdx);
   };
 
   if (status === "loading") {
@@ -542,7 +604,7 @@ export default function ChatPage() {
                 {["What is PM Kisan?", "Schemes for teachers", "Eligibility for Ayushman Bharat"].map((suggestion, i) => (
                   <button 
                     key={i}
-                    onClick={() => setInput(suggestion)}
+                    onClick={() => { setInput(suggestion); setTimeout(() => sendMessage(), 10); }}
                     className="bg-white border border-slate-200 text-slate-600 px-4 py-2 rounded-full text-sm hover:border-orange-300 hover:text-orange-600 transition-colors shadow-sm"
                   >
                     {suggestion}
@@ -554,50 +616,102 @@ export default function ChatPage() {
           
           <div className="max-w-4xl mx-auto space-y-8 pb-4">
             {messages.map((msg, idx) => (
-              <div key={idx} className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}>
+              <div key={idx} className={`flex flex-col ${msg.role === "user" ? "items-end" : "items-start"}`}>
                 <div className={`max-w-[85%] md:max-w-[75%] p-5 shadow-sm ${
                   msg.role === "user" 
                     ? "bg-slate-800 text-white rounded-2xl rounded-tr-sm" 
                     : "bg-white border border-slate-200 text-slate-800 rounded-2xl rounded-tl-sm"
                 }`}>
                   <div className="prose prose-sm md:prose-base max-w-none text-inherit overflow-hidden min-h-[24px]">
-                    {msg.role === "assistant" && msg.content === "" && isLoading ? (
-                      <span className="flex items-center gap-3 text-slate-500 font-medium">
-                        <div className="flex gap-1">
-                          <div className="w-2 h-2 rounded-full bg-orange-400 animate-bounce" style={{ animationDelay: '0ms' }}></div>
-                          <div className="w-2 h-2 rounded-full bg-orange-400 animate-bounce" style={{ animationDelay: '150ms' }}></div>
-                          <div className="w-2 h-2 rounded-full bg-orange-400 animate-bounce" style={{ animationDelay: '300ms' }}></div>
+                    {editingMsgIdx === idx ? (
+                      <div className="flex flex-col gap-3 w-full min-w-[250px] md:min-w-[400px]">
+                        <textarea
+                          value={editingMsgText}
+                          onChange={(e) => setEditingMsgText(e.target.value)}
+                          className="w-full p-3 rounded-xl bg-slate-700 text-white border border-slate-600 focus:outline-none focus:ring-2 focus:ring-orange-500 resize-none min-h-[80px] text-sm"
+                          autoFocus
+                        />
+                        <div className="flex justify-end gap-2">
+                          <button onClick={cancelEditing} className="px-3 py-1.5 text-xs font-semibold text-slate-300 hover:text-white bg-slate-700 hover:bg-slate-600 rounded-lg transition-colors">
+                            Cancel
+                          </button>
+                          <button onClick={() => submitEdit(idx)} className="px-3 py-1.5 text-xs font-semibold text-white bg-orange-500 hover:bg-orange-600 rounded-lg transition-colors">
+                            Save & Submit
+                          </button>
                         </div>
-                        Reading official documents...
-                      </span>
+                      </div>
                     ) : (
-                      <ReactMarkdown
-                        components={{
-                          a: ({ node, href, children, ...props }) => {
-                            if (href && href.includes(".pdf")) {
-                              return (
-                                <button
-                                  onClick={(e) => {
-                                    e.preventDefault();
-                                    setActivePdfUrl(`http://localhost:8000/pdfs/${href}`);
-                                    if (isPdfFullScreen) setIsPdfFullScreen(false);
-                                  }}
-                                  className="inline-flex items-center gap-1 font-semibold text-orange-600 hover:text-orange-700 bg-orange-50 hover:bg-orange-100 px-1.5 py-0.5 rounded transition-colors group"
-                                >
-                                  <svg className="w-3.5 h-3.5 opacity-70 group-hover:opacity-100" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
-                                  {children}
-                                </button>
-                              );
+                      msg.role === "assistant" && msg.content === "" && isLoading ? (
+                        <span className="flex items-center gap-3 text-slate-500 font-medium">
+                          <div className="flex gap-1">
+                            <div className="w-2 h-2 rounded-full bg-orange-400 animate-bounce" style={{ animationDelay: '0ms' }}></div>
+                            <div className="w-2 h-2 rounded-full bg-orange-400 animate-bounce" style={{ animationDelay: '150ms' }}></div>
+                            <div className="w-2 h-2 rounded-full bg-orange-400 animate-bounce" style={{ animationDelay: '300ms' }}></div>
+                          </div>
+                          Reading official documents...
+                        </span>
+                      ) : (
+                        <ReactMarkdown
+                          components={{
+                            a: ({ node, href, children, ...props }) => {
+                              if (href && href.includes(".pdf")) {
+                                return (
+                                  <button
+                                    onClick={(e) => {
+                                      e.preventDefault();
+                                      setActivePdfUrl(`http://localhost:8000/pdfs/${href}`);
+                                      if (isPdfFullScreen) setIsPdfFullScreen(false);
+                                    }}
+                                    className="inline-flex items-center gap-1 font-semibold text-orange-600 hover:text-orange-700 bg-orange-50 hover:bg-orange-100 px-1.5 py-0.5 rounded transition-colors group"
+                                  >
+                                    <svg className="w-3.5 h-3.5 opacity-70 group-hover:opacity-100" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
+                                    {children}
+                                  </button>
+                                );
+                              }
+                              return <a href={href} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:text-blue-800 underline decoration-blue-200 underline-offset-2" {...props}>{children}</a>;
                             }
-                            return <a href={href} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:text-blue-800 underline decoration-blue-200 underline-offset-2" {...props}>{children}</a>;
-                          }
-                        }}
-                      >
-                        {msg.content}
-                      </ReactMarkdown>
+                          }}
+                        >
+                          {msg.content}
+                        </ReactMarkdown>
+                      )
                     )}
                   </div>
                 </div>
+                
+                {/* Message Action Toolbar */}
+                {!(isLoading && idx === messages.length - 1) && msg.content && editingMsgIdx !== idx && (
+                  <div className={`flex items-center gap-1 mt-1.5 px-2 ${msg.role === "user" ? "flex-row-reverse" : "flex-row"}`}>
+                    {msg.role === "user" ? (
+                      <>
+                        <button onClick={() => handleCopy(msg.content, idx)} title="Copy Message" className="p-1.5 text-slate-400 hover:text-slate-600 rounded-md hover:bg-slate-200/50 transition-colors flex items-center gap-1.5 text-[11px] font-semibold">
+                          {copiedIndex === idx ? (
+                            <><svg className="w-3.5 h-3.5 text-green-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" /></svg> Copied</>
+                          ) : (
+                            <><svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" /></svg> Copy</>
+                          )}
+                        </button>
+                        <button onClick={() => startEditing(idx, msg.content)} title="Edit Message" className="p-1.5 text-slate-400 hover:text-slate-600 rounded-md hover:bg-slate-200/50 transition-colors flex items-center gap-1.5 text-[11px] font-semibold">
+                          <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg> Edit
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <button onClick={() => handleCopy(msg.content, idx)} title="Copy Response" className="p-1.5 text-slate-400 hover:text-slate-600 rounded-md hover:bg-slate-200/50 transition-colors flex items-center gap-1.5 text-[11px] font-semibold">
+                          {copiedIndex === idx ? (
+                            <><svg className="w-3.5 h-3.5 text-green-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" /></svg> Copied</>
+                          ) : (
+                            <><svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" /></svg> Copy</>
+                          )}
+                        </button>
+                        <button onClick={() => handleTryAgain(idx)} title="Try Again" className="p-1.5 text-slate-400 hover:text-slate-600 rounded-md hover:bg-slate-200/50 transition-colors flex items-center gap-1.5 text-[11px] font-semibold">
+                          <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" /></svg> Try Again
+                        </button>
+                      </>
+                    )}
+                  </div>
+                )}
               </div>
             ))}
           </div>
