@@ -7,7 +7,10 @@ from google.genai import errors
 from dotenv import load_dotenv
 from core.database import SessionLocal
 from core.models import DocumentChunk
-from langdetect import detect
+from langdetect import detect, DetectorFactory
+
+# Enforce deterministic language detection results
+DetectorFactory.seed = 0
 
 # Load environment variables securely from the .env file
 load_dotenv()
@@ -18,15 +21,38 @@ client = genai.Client()
 print("Loading Embedding Model (Strict Offline Mode)...")
 embedding_model = SentenceTransformer("paraphrase-multilingual-MiniLM-L12-v2", local_files_only=True)
 
-async def translate_query_to_english(query):
-    """Translates user query to English only if necessary."""
+# Language code mapping for explicit LLM instructions
+LANGUAGE_NAMES = {
+    'en': 'English',
+    'hi': 'Hindi',
+    'bn': 'Bengali',
+    'te': 'Telugu',
+    'mr': 'Marathi',
+    'ta': 'Tamil',
+    'ur': 'Urdu',
+    'gu': 'Gujarati',
+    'kn': 'Kannada',
+    'ml': 'Malayalam',
+    'pa': 'Punjabi',
+    'or': 'Odia',
+    'as': 'Assamese',
+    'es': 'Spanish',
+}
+
+def detect_language_name(text):
+    """Detects the ISO language code and converts it to a human-readable language name."""
     try:
-        if detect(query) == 'en':
-            return query
+        lang_code = detect(text)
+        return LANGUAGE_NAMES.get(lang_code, 'English')
     except Exception:
-        pass 
+        return 'English'
+
+async def translate_query_to_english(query, detected_lang_name):
+    """Translates user query to English only if necessary."""
+    if detected_lang_name == 'English':
+        return query
         
-    prompt = f"Translate the following text to English. If it is already in English, return the exact same text. Return ONLY the English translation, no other words.\n\nText: {query}"
+    prompt = f"Translate the following text to English. Return ONLY the English translation, no other words.\n\nText: {query}"
     try:
         response = await client.aio.models.generate_content(
             model='gemini-3.5-flash-lite',
@@ -50,12 +76,8 @@ def _sync_retrieve_context(query, top_k):
         context_pieces = []
         sources = []
         for res in results:
-            # 1. Create a URL-safe string to prevent Markdown breakage (handles spaces and parentheses)
             safe_source = urllib.parse.quote(res.source)
-            
-            # 2. Inject the explicit metadata directly into the chunk so the LLM knows exactly what to cite
             piece = f"--- DOCUMENT: {res.source} (Page {res.page}) | URL: {safe_source}#page={res.page} ---\n{res.text}\n"
-            
             context_pieces.append(piece)
             sources.append(f"{res.source} (Page {res.page})")
             
@@ -69,14 +91,16 @@ async def retrieve_context(query, top_k=4):
 
 async def ask_government_assistant_stream(query):
     """Generates a streaming answer using Gemini fully asynchronously."""
-    english_query = await translate_query_to_english(query)
+    detected_lang_name = detect_language_name(query)
+    english_query = await translate_query_to_english(query, detected_lang_name)
     context_text, sources = await retrieve_context(english_query, top_k=4)
     
     prompt = f"""
-    You are an official e-Gov AI Assistant. Answer the user's query using ONLY the provided context.
+    You are an official e-Gov AI Assistant (YojnaAI). Answer the user's query using ONLY the provided context.
     If the answer is not in the context, say "I cannot find the answer in the official documents."
     
-    MULTILINGUAL INSTRUCTION: Detect the language of the user's ORIGINAL query. You MUST generate your final response entirely in the exact same language as the user's original query. Translate the provided English context accurately into the user's language.
+    CRITICAL LANGUAGE INSTRUCTION:
+    You MUST write your entire response strictly in {detected_lang_name}. Do NOT use any other language (such as Spanish or French). Translate the provided English context accurately into {detected_lang_name}.
     
     CRITICAL INSTRUCTION FOR CITATIONS: 
     You MUST cite your sources inline for every claim. 
@@ -90,7 +114,7 @@ async def ask_government_assistant_stream(query):
     Context:
     {context_text}
     
-    Original Query: {query}
+    Original Query ({detected_lang_name}): {query}
     """
     
     async def resilient_stream_generator(max_retries=2):
@@ -98,7 +122,16 @@ async def ask_government_assistant_stream(query):
         for attempt in range(max_retries):
             try:
                 stream = await client.aio.models.generate_content_stream(
-                    model='gemini-3.8-flash',
+                    #IMPORTANT: DO NOT SWITCH TO gemini-3.5-flash OR gemini-3.8-flash
+
+                    # - gemini-3.8-flash — Too Slow: The model took approximately 4 minutes on average to generate a response, which is unacceptable for our product.
+
+                    # - gemini-3.5-flash — Failed to Respond: The model consistently returned a 503 UNAVAILABLE error. This indicates a service availability issue that prevented requests from being processed successfully.
+
+                    # We are currently using gemini-3.5-flash-lite because it delivers excellent response speed, taking approximately 1 second per response in our tests.
+
+                    # IMPORTANT: Continue using gemini-3.5-flash-lite. Do not switch to either of the previous models unless explicitly instructed to do so.
+                    model='gemini-3.5-flash-lite',
                     contents=prompt,
                 )
                 first_chunk_yielded = False
