@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import ReactMarkdown from "react-markdown";
 import { useSession, signIn, signOut } from "next-auth/react";
 
@@ -51,6 +51,9 @@ export default function ChatPage() {
   const [isPdfFullScreen, setIsPdfFullScreen] = useState(false);
   
   const [windowWidth, setWindowWidth] = useState(1200);
+
+  // Controller for aborting streams
+  const abortControllerRef = useRef<AbortController | null>(null);
 
   const fetchConversations = async () => {
     if (!session?.user?.email) return;
@@ -106,6 +109,7 @@ export default function ChatPage() {
   }, [isDragging]);
 
   const loadConversation = async (id: number) => {
+    if (isLoading) stopGenerating();
     setConversationId(id);
     setActivePdfUrl(null);
     setIsPdfFullScreen(false);
@@ -126,6 +130,7 @@ export default function ChatPage() {
   };
 
   const createNewChat = () => {
+    if (isLoading) stopGenerating();
     setConversationId(null);
     setMessages([]);
     setActivePdfUrl(null);
@@ -236,8 +241,20 @@ export default function ChatPage() {
     setEditingMsgText("");
   };
 
+  const stopGenerating = () => {
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+      abortControllerRef.current = null;
+    }
+  };
+
   const streamAnswer = async (queryText: string, aiMsgIndex: number) => {
     setIsLoading(true); 
+    
+    // Set up abort controller
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+
     try {
       const res = await fetch("http://localhost:8000/api/chat", {
         method: "POST",
@@ -247,6 +264,7 @@ export default function ChatPage() {
           user_email: session?.user?.email,
           conversation_id: conversationId
         }),
+        signal: controller.signal
       });
 
       if (!res.ok) throw new Error("Failed to fetch stream");
@@ -308,19 +326,24 @@ export default function ChatPage() {
           }
         }
       }
-    } catch (error) {
-      setMessages((prev) => {
-        const newMessages = [...prev];
-        if (newMessages[aiMsgIndex]) {
-          newMessages[aiMsgIndex] = {
-            ...newMessages[aiMsgIndex],
-            content: "Error connecting to the streaming server. Please try again."
-          };
-        }
-        return newMessages;
-      });
+    } catch (error: any) {
+      if (error.name === 'AbortError') {
+        console.log("Generation stopped by user");
+      } else {
+        setMessages((prev) => {
+          const newMessages = [...prev];
+          if (newMessages[aiMsgIndex]) {
+            newMessages[aiMsgIndex] = {
+              ...newMessages[aiMsgIndex],
+              content: "Error connecting to the streaming server. Please try again."
+            };
+          }
+          return newMessages;
+        });
+      }
     } finally {
       setIsLoading(false);
+      abortControllerRef.current = null;
     }
   };
 
@@ -759,7 +782,7 @@ export default function ChatPage() {
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.shiftKey) {
+                if (e.key === "Enter" && !e.shiftKey && !isLoading) {
                   e.preventDefault();
                   sendMessage();
                 }
@@ -768,14 +791,26 @@ export default function ChatPage() {
               className="flex-1 max-h-32 min-h-[44px] p-2.5 bg-transparent resize-none focus:outline-none text-slate-800 placeholder-slate-400 text-base"
               rows={1}
             />
-            <button
-              onClick={sendMessage}
-              disabled={isLoading || !input.trim()}
-              className="mb-1 mr-1 bg-orange-500 hover:bg-orange-600 disabled:bg-slate-200 disabled:text-slate-400 text-white p-2.5 rounded-xl font-medium transition-colors shrink-0 flex items-center justify-center"
-              title="Send Message"
-            >
-              <svg className="w-5 h-5 translate-x-px translate-y-px" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" /></svg>
-            </button>
+            {isLoading ? (
+              <button
+                onClick={stopGenerating}
+                className="mb-1 mr-1 bg-slate-800 hover:bg-slate-900 text-white p-2.5 rounded-xl transition-colors shrink-0 flex items-center justify-center"
+                title="Stop Generating"
+              >
+                <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
+                  <rect x="7" y="7" width="10" height="10" rx="1.5" />
+                </svg>
+              </button>
+            ) : (
+              <button
+                onClick={sendMessage}
+                disabled={!input.trim()}
+                className="mb-1 mr-1 bg-orange-500 hover:bg-orange-600 disabled:bg-slate-200 disabled:text-slate-400 text-white p-2.5 rounded-xl font-medium transition-colors shrink-0 flex items-center justify-center"
+                title="Send Message"
+              >
+                <svg className="w-5 h-5 translate-x-px translate-y-px" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" /></svg>
+              </button>
+            )}
           </div>
           <div className="text-center mt-2 text-xs text-slate-400">
             YojnaAI retrieves information strictly from official Indian Government documents.
