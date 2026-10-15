@@ -23,21 +23,19 @@ export default function ChatPage() {
   const [activePdfUrl, setActivePdfUrl] = useState<string | null>(null);
   
   const [conversationId, setConversationId] = useState<number | null>(null);
+  const conversationIdRef = useRef<number | null>(null); // Absolute source of truth for API calls
+
   const [conversations, setConversations] = useState<ConversationItem[]>([]);
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
 
-  // States for renaming conversations
   const [editingConvId, setEditingConvId] = useState<number | null>(null);
   const [editingTitle, setEditingTitle] = useState<string>("");
 
-  // States for deleting conversations
   const [chatToDelete, setChatToDelete] = useState<number | null>(null);
 
-  // States for Inline Message Editing
   const [editingMsgIdx, setEditingMsgIdx] = useState<number | null>(null);
   const [editingMsgText, setEditingMsgText] = useState("");
 
-  // States for Login Modal
   const [showLoginModal, setShowLoginModal] = useState(false);
   const [loginEmail, setLoginEmail] = useState("");
   const [loginPassword, setLoginPassword] = useState("");
@@ -52,7 +50,6 @@ export default function ChatPage() {
   
   const [windowWidth, setWindowWidth] = useState(1200);
 
-  // Controller for aborting streams
   const abortControllerRef = useRef<AbortController | null>(null);
 
   const fetchConversations = async () => {
@@ -110,6 +107,7 @@ export default function ChatPage() {
 
   const loadConversation = async (id: number) => {
     if (isLoading) stopGenerating();
+    conversationIdRef.current = id;
     setConversationId(id);
     setActivePdfUrl(null);
     setIsPdfFullScreen(false);
@@ -131,6 +129,7 @@ export default function ChatPage() {
 
   const createNewChat = () => {
     if (isLoading) stopGenerating();
+    conversationIdRef.current = null;
     setConversationId(null);
     setMessages([]);
     setActivePdfUrl(null);
@@ -153,7 +152,7 @@ export default function ChatPage() {
       
       if (res.ok) {
         setConversations(prev => prev.filter(c => c.id !== chatToDelete));
-        if (conversationId === chatToDelete) {
+        if (conversationIdRef.current === chatToDelete) {
           createNewChat();
         }
       }
@@ -251,7 +250,6 @@ export default function ChatPage() {
   const streamAnswer = async (queryText: string, aiMsgIndex: number) => {
     setIsLoading(true); 
     
-    // Set up abort controller
     const controller = new AbortController();
     abortControllerRef.current = controller;
 
@@ -262,7 +260,7 @@ export default function ChatPage() {
         body: JSON.stringify({ 
           query: queryText,
           user_email: session?.user?.email,
-          conversation_id: conversationId
+          conversation_id: conversationIdRef.current 
         }),
         signal: controller.signal
       });
@@ -272,7 +270,6 @@ export default function ChatPage() {
       const reader = res.body?.getReader();
       const decoder = new TextDecoder("utf-8");
       let done = false;
-      let currentConvId = conversationId;
       let buffer = "";
 
       while (!done && reader) {
@@ -291,9 +288,9 @@ export default function ChatPage() {
                 const data = JSON.parse(line.slice(6));
                 
                 if (data.type === "metadata") {
-                  if (!currentConvId && data.conversation_id) {
+                  if (data.conversation_id) {
+                    conversationIdRef.current = data.conversation_id;
                     setConversationId(data.conversation_id);
-                    currentConvId = data.conversation_id;
                     fetchConversations();
                   }
                 } else if (data.type === "content") {
@@ -412,7 +409,6 @@ export default function ChatPage() {
   return (
     <div className="flex h-screen bg-slate-50 overflow-hidden font-sans relative">
       
-      {/* Login Modal Overlay */}
       {showLoginModal && (
         <div className="absolute inset-0 z-[100] flex items-center justify-center bg-slate-900/40 backdrop-blur-sm transition-all duration-300 px-4">
           <div className="max-w-md w-full bg-white p-8 rounded-3xl shadow-2xl border border-slate-100 text-center animate-in fade-in zoom-in-95 duration-200">
@@ -474,7 +470,6 @@ export default function ChatPage() {
         </div>
       )}
 
-      {/* Delete Confirmation Modal */}
       {chatToDelete !== null && (
         <div className="absolute inset-0 z-[100] flex items-center justify-center bg-slate-900/40 backdrop-blur-sm transition-all duration-300 px-4">
           <div className="max-w-sm w-full bg-white p-6 rounded-3xl shadow-2xl border border-slate-100 text-center animate-in fade-in zoom-in-95 duration-200">
@@ -503,7 +498,6 @@ export default function ChatPage() {
         </div>
       )}
 
-      {/* Sidebar */}
       <div 
         className={`bg-slate-900 text-slate-300 flex flex-col flex-shrink-0 transition-all duration-300 ease-in-out ${
           isSidebarOpen && !isPdfFullScreen ? "w-[260px]" : "w-0"
@@ -541,7 +535,7 @@ export default function ChatPage() {
                     <button
                       onClick={() => loadConversation(conv.id)}
                       className={`w-full text-left px-3 py-2.5 pr-16 rounded-lg text-sm truncate transition-colors flex items-center gap-2 ${
-                        conversationId === conv.id 
+                        conversationIdRef.current === conv.id 
                           ? "bg-slate-800 text-white font-medium shadow-sm" 
                           : "text-slate-400 hover:bg-slate-800/50 hover:text-slate-200"
                       }`}
@@ -576,7 +570,6 @@ export default function ChatPage() {
             )}
           </div>
           
-          {/* User Profile Area in Sidebar */}
           <div className="p-4 border-t border-slate-800 bg-slate-900/50">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-3 overflow-hidden">
@@ -606,13 +599,10 @@ export default function ChatPage() {
         </div>
       </div>
 
-      {/* Main Chat Interface */}
       <div className={`flex flex-col flex-1 transition-all duration-300 min-w-0 overflow-hidden ${isPdfFullScreen ? "hidden" : "flex"}`}>
         
-        {/* Top Tricolor Strip */}
         <div className="h-1 w-full bg-gradient-to-r from-orange-500 via-white to-green-600 shrink-0 z-50" />
 
-        {/* Header */}
         <header className="bg-white/80 backdrop-blur-md text-slate-800 h-[68px] shadow-sm border-b border-slate-200 z-10 shrink-0 overflow-hidden relative">
           <div 
             className="absolute inset-0 flex justify-between items-center px-4 min-w-[500px]"
@@ -636,7 +626,6 @@ export default function ChatPage() {
               </span>
             </div>
             
-            {/* National Emblem / Government Motif placeholder */}
             <div className="hidden md:flex items-center text-slate-400 opacity-60">
               <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
@@ -645,7 +634,6 @@ export default function ChatPage() {
           </div>
         </header>
 
-        {/* Chat Area */}
         <div className="flex-1 overflow-y-auto p-4 md:p-6 space-y-6 scroll-smooth">
           {messages.length === 0 && !isLoading && (
             <div className="h-full flex flex-col items-center justify-center text-slate-500 space-y-5 animate-in fade-in duration-700">
@@ -738,7 +726,6 @@ export default function ChatPage() {
                   </div>
                 </div>
                 
-                {/* Message Action Toolbar */}
                 {!(isLoading && idx === messages.length - 1) && msg.content && editingMsgIdx !== idx && (
                   <div className={`flex items-center gap-1 mt-1.5 px-2 ${msg.role === "user" ? "flex-row-reverse" : "flex-row"}`}>
                     {msg.role === "user" ? (
@@ -775,7 +762,6 @@ export default function ChatPage() {
           </div>
         </div>
 
-        {/* Input Area */}
         <div className="p-4 bg-slate-50 border-t border-slate-200">
           <div className="max-w-4xl mx-auto relative flex items-end gap-2 bg-white border border-slate-300 rounded-2xl p-2 shadow-sm focus-within:ring-2 focus-within:ring-orange-500/20 focus-within:border-orange-500 transition-all">
             <textarea
@@ -818,10 +804,8 @@ export default function ChatPage() {
         </div>
       </div>
 
-      {/* PDF Viewer Side Panel */}
       {activePdfUrl && (
         <>
-          {/* Draggable Divider Handle */}
           {!isPdfFullScreen && (
             <div
               onMouseDown={(e) => { e.preventDefault(); setIsDragging(true); }}
@@ -833,7 +817,6 @@ export default function ChatPage() {
             </div>
           )}
 
-          {/* Document Viewer */}
           <div 
             style={{ width: isPdfFullScreen ? "100%" : `${pdfWidth}px` }}
             className={`h-full flex flex-col relative shadow-2xl bg-white border-l border-slate-200 ${
