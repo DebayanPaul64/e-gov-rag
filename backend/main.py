@@ -17,9 +17,6 @@ app = FastAPI(title="e-Gov RAG API")
 
 @app.on_event("startup")
 def startup_event():
-    # FIX: Removed Base.metadata.create_all(bind=engine)
-    # The tables already exist. Removing this blocking check guarantees
-    # the server boots in milliseconds and prevents dangling lock freezes.
     print("Server startup complete. Database assumed ready.")
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
@@ -68,76 +65,91 @@ def verify_user(request: LoginRequest):
 @app.post("/api/chat")
 async def chat_stream_endpoint(request: ChatRequest):
     db = SessionLocal()
-    
-    # 1. Authorize User
-    user = db.query(User).filter(User.email == request.user_email).first()
-    if not user:
-        db.close()
-        raise HTTPException(status_code=404, detail="User not found in database")
+    try:
+        # 1. Authorize User
+        user = db.query(User).filter(User.email == request.user_email).first()
+        if not user:
+            raise HTTPException(status_code=404, detail="User not found in database")
 
-    # 2. Get or Create Conversation
-    if request.conversation_id:
-        conversation = db.query(Conversation).filter(
-            Conversation.id == request.conversation_id,
-            Conversation.user_id == user.id
-        ).first()
-        if not conversation:
-            db.close()
-            raise HTTPException(status_code=404, detail="Conversation not found")
-    else:
-        new_title = request.query[:40] + "..." if len(request.query) > 40 else request.query
-        conversation = Conversation(user_id=user.id, title=new_title)
-        db.add(conversation)
-        db.commit()
-        db.refresh(conversation)
+        # 2. Get or Create Conversation
+        if request.conversation_id:
+            conversation = db.query(Conversation).filter(
+                Conversation.id == request.conversation_id,
+                Conversation.user_id == user.id
+            ).first()
+            if not conversation:
+                raise HTTPException(status_code=404, detail="Conversation not found")
+        else:
+            new_title = request.query[:40] + "..." if len(request.query) > 40 else request.query
+            conversation = Conversation(user_id=user.id, title=new_title)
+            db.add(conversation)
+            db.commit()
+            db.refresh(conversation)
 
-    # 3. Save User Message
-    user_message = Message(
-        conversation_id=conversation.id,
-        role="user",
-        content=request.query
-    )
-    db.add(user_message)
-    db.commit()
-
-    # 4. Fetch the Stream Generator ASYNCHRONOUSLY
-    stream_generator, sources = await ask_government_assistant_stream(request.query)
-    sources_str = ",".join(sources) if sources else ""
-    
-    async def event_stream():
-        meta = {"type": "metadata", "conversation_id": conversation.id}
-        yield f"data: {json.dumps(meta)}\n\n"
+        # 3. Fetch past messages BEFORE adding the current message
+        past_messages = db.query(Message).filter(
+            Message.conversation_id == conversation.id
+        ).order_by(Message.id.asc()).all()
         
-        full_response = ""
-        try:
-            # Use ASYNC FOR to safely stream chunks without blocking
-            async for chunk in stream_generator:
-                if chunk.text:
-                    full_response += chunk.text
-                    data = {"type": "content", "text": chunk.text}
-                    yield f"data: {json.dumps(data)}\n\n"
-        except Exception as e:
-            user_friendly_err = "I apologize, but the AI service is currently experiencing exceptionally high demand. Please try sending your message again in a few moments."
-            print(f"⚠️ Streaming error encountered: {e}")
-            error_data = {"type": "content", "text": f"\n\n{user_friendly_err}"}
-            yield f"data: {json.dumps(error_data)}\n\n"
-            full_response += f" {user_friendly_err}"
-            
-        sources_meta = {"type": "sources", "sources": sources}
-        yield f"data: {json.dumps(sources_meta)}\n\n"
-        yield f"data: {json.dumps({'type': 'done'})}\n\n"
-        
-        assistant_message = Message(
+        # Take the last 6 messages to build conversational history
+        formatted_history = [{"role": m.role, "content": m.content} for m in past_messages[-6:]]
+        print(f"[*] Memory Check: Found {len(formatted_history)} past messages for Chat ID {conversation.id}")
+
+        # 4. Save Current User Message
+        user_message = Message(
             conversation_id=conversation.id,
-            role="assistant",
-            content=full_response,
-            sources=sources_str
+            role="user",
+            content=request.query
         )
-        db.add(assistant_message)
+        db.add(user_message)
         db.commit()
-        db.close()
 
-    return StreamingResponse(event_stream(), media_type="text/event-stream")
+        # EXTRACT ID HERE: Save the integer ID so the detached ORM object isn't needed during the stream
+        conv_id = conversation.id
+
+        # 5. Fetch Stream Generator
+        stream_generator, sources = await ask_government_assistant_stream(request.query, formatted_history)
+        sources_str = ",".join(sources) if sources else ""
+        
+        async def event_stream():
+            # Use conv_id instead of conversation.id
+            meta = {"type": "metadata", "conversation_id": conv_id}
+            yield f"data: {json.dumps(meta)}\n\n"
+            
+            full_response = ""
+            try:
+                async for chunk in stream_generator:
+                    if chunk.text:
+                        full_response += chunk.text
+                        data = {"type": "content", "text": chunk.text}
+                        yield f"data: {json.dumps(data)}\n\n"
+            except Exception as e:
+                user_friendly_err = "I apologize, but the AI service is currently experiencing exceptionally high demand."
+                print(f"⚠️ Streaming error: {e}")
+                yield f"data: {json.dumps({'type': 'content', 'text': f' {user_friendly_err}'})}\n\n"
+                full_response += f" {user_friendly_err}"
+                
+            sources_meta = {"type": "sources", "sources": sources}
+            yield f"data: {json.dumps(sources_meta)}\n\n"
+            yield f"data: {json.dumps({'type': 'done'})}\n\n"
+            
+            # Save assistant message using a fresh session to prevent database locks
+            save_db = SessionLocal()
+            try:
+                assistant_message = Message(
+                    conversation_id=conv_id,
+                    role="assistant",
+                    content=full_response,
+                    sources=sources_str
+                )
+                save_db.add(assistant_message)
+                save_db.commit()
+            finally:
+                save_db.close()
+
+        return StreamingResponse(event_stream(), media_type="text/event-stream")
+    finally:
+        db.close()
 
 @app.get("/api/conversations", response_model=List[ConversationItem])
 def get_conversations(user_email: str):
