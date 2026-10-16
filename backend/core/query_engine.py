@@ -2,7 +2,7 @@ import os
 import asyncio
 import urllib.parse
 from sqlalchemy import text
-from sentence_transformers import SentenceTransformer
+from sentence_transformers import SentenceTransformer, CrossEncoder
 from google import genai
 from google.genai import errors
 from dotenv import load_dotenv
@@ -22,22 +22,15 @@ client = genai.Client()
 print("Loading Embedding Model (Strict Offline Mode)...")
 embedding_model = SentenceTransformer("paraphrase-multilingual-MiniLM-L12-v2", local_files_only=True)
 
+print("Loading Cross-Encoder Model...")
+reranker = CrossEncoder("cross-encoder/ms-marco-MiniLM-L-6-v2")
+
 # Language code mapping for explicit LLM instructions
 LANGUAGE_NAMES = {
-    'en': 'English',
-    'hi': 'Hindi',
-    'bn': 'Bengali',
-    'te': 'Telugu',
-    'mr': 'Marathi',
-    'ta': 'Tamil',
-    'ur': 'Urdu',
-    'gu': 'Gujarati',
-    'kn': 'Kannada',
-    'ml': 'Malayalam',
-    'pa': 'Punjabi',
-    'or': 'Odia',
-    'as': 'Assamese',
-    'es': 'Spanish',
+    'en': 'English', 'hi': 'Hindi', 'bn': 'Bengali', 'te': 'Telugu',
+    'mr': 'Marathi', 'ta': 'Tamil', 'ur': 'Urdu', 'gu': 'Gujarati',
+    'kn': 'Kannada', 'ml': 'Malayalam', 'pa': 'Punjabi', 'or': 'Odia',
+    'as': 'Assamese', 'es': 'Spanish',
 }
 
 def detect_language_name(text_input):
@@ -99,7 +92,6 @@ def _sync_retrieve_context(query, top_k):
             LIMIT :top_k
         """)
         
-        # pgvector natively casts stringified arrays to vector type
         results = db.execute(sql_query, {
             "embedding": str(query_embedding), 
             "query": query, 
@@ -114,11 +106,12 @@ def _sync_retrieve_context(query, top_k):
             context_pieces.append(piece)
             sources.append(f"{res.source} (Page {res.page})")
             
-        return "\n\n".join(context_pieces), list(set(sources))
+        # Return a LIST of strings, NOT a joined string, so the Cross-Encoder can score them individually
+        return context_pieces, list(set(sources))
     finally:
         db.close()
 
-async def retrieve_context(query, top_k=4):
+async def retrieve_context(query, top_k=15):
     """Retrieves relevant chunks via a background thread to keep the event loop free."""
     return await asyncio.to_thread(_sync_retrieve_context, query, top_k)
 
@@ -155,51 +148,28 @@ async def rewrite_query(original_query, history, detected_lang_name):
         print(f"⚠️ Query rewrite failed, falling back to original: {e}")
         return original_query
 
-async def filter_context_chunks(search_query, context_text):
-    """Uses Gemini to rapidly filter out irrelevant document chunks before final generation."""
-    if not context_text.strip():
-        return context_text
+async def filter_context_chunks(search_query, chunks_list, top_k_to_keep=4):
+    """Uses a local Cross-Encoder to rapidly score and filter a list of document chunks."""
+    if not chunks_list:
+        return ""
         
-    prompt = f"""
-    You are a strict relevance filter for an enterprise RAG system.
-    Below is a list of retrieved document chunks and a specific user query.
-    Some chunks may be irrelevant to the specific query (e.g., they might discuss exclusion criteria when the user asked for inclusion criteria, or a different scheme entirely). 
+    print(f"[*] Re-ranker evaluating {len(chunks_list)} distinct document chunks...")
+
+    # Prepare pairs for the Cross-Encoder
+    model_inputs = [[search_query, chunk] for chunk in chunks_list]
     
-    Your task:
-    1. Read the user query carefully.
-    2. Read each document chunk.
-    3. KEEP only the chunks that contain information directly answering or related to the user query.
-    4. DISCARD any chunks that are completely irrelevant to the query.
+    # Calculate scores on CPU asynchronously
+    scores = reranker.predict(model_inputs)
     
-    CRITICAL INSTRUCTION: 
-    Output ONLY the exact text of the relevant chunks (including their DOCUMENT and URL headers). Do NOT modify or summarize the content of the chunks. Do NOT answer the query. 
-    If none of the chunks are relevant, output "NO_RELEVANT_CONTEXT".
+    # Sort chunks by score in descending order
+    scored_chunks = sorted(zip(scores, chunks_list), key=lambda x: x[0], reverse=True)
     
-    User Query: {search_query}
+    # Take top k chunks
+    best_chunks = [chunk for score, chunk in scored_chunks[:top_k_to_keep]]
     
-    Retrieved Chunks:
-    {context_text}
-    """
+    print(f"[*] Re-ranker selected top {len(best_chunks)} chunks out of {len(chunks_list)} candidates.")
     
-    try:
-        response = await client.aio.models.generate_content(
-            model='gemini-3.5-flash-lite',
-            contents=prompt,
-        )
-        filtered_text = response.text.strip()
-        if filtered_text == "NO_RELEVANT_CONTEXT":
-            print("[*] Re-ranker discarded all chunks.")
-            return ""
-            
-        # Quick logging to see how much noise was removed
-        original_len = len(context_text)
-        filtered_len = len(filtered_text)
-        print(f"[*] Context Filtered: Reduced context size from {original_len} to {filtered_len} characters.")
-        
-        return filtered_text
-    except Exception as e:
-        print(f"⚠️ Context filtering failed, falling back to raw context: {e}")
-        return context_text
+    return "\n\n".join(best_chunks)
 
 async def ask_government_assistant_stream(query, history=None):
     """Generates a streaming answer using Gemini fully asynchronously with context filtering."""
@@ -214,11 +184,11 @@ async def ask_government_assistant_stream(query, history=None):
     # 2. Translate the standalone search query to English for the database
     english_search_query = await translate_query_to_english(search_query, detected_lang_name)
     
-    # 3. Retrieve a WIDER context (top_k=15) using the Hybrid Search engine
-    raw_context_text, sources = await retrieve_context(english_search_query, top_k=15)
+    # 3. Retrieve a WIDER context (top_k=15) using the Hybrid Search engine (Returns a list of chunks)
+    raw_chunks_list, sources = await retrieve_context(english_search_query, top_k=30)
     
-    # 4. NEW: Filter the raw context to keep only highly relevant chunks
-    filtered_context_text = await filter_context_chunks(english_search_query, raw_context_text)
+    # 4. NEW: Filter the raw chunks list to keep only highly relevant chunks
+    filtered_context_text = await filter_context_chunks(english_search_query, raw_chunks_list, top_k_to_keep=10)
     
     # 5. Final Generation Prompt
     prompt = f"""
