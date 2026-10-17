@@ -660,7 +660,7 @@ export default function ChatPage() {
             </div>
           )}
           
-          <div className="max-w-4xl mx-auto space-y-8 pb-4">
+          <div className="max-w-6xl w-full mx-auto space-y-8 pb-4 px-2 md:px-4">
             {messages.map((msg, idx) => (
               <div key={idx} className={`flex flex-col ${msg.role === "user" ? "items-end" : "items-start"}`}>
                 <div className={`max-w-[85%] md:max-w-[75%] p-5 shadow-sm ${
@@ -705,7 +705,23 @@ export default function ChatPage() {
                                   <button
                                     onClick={(e) => {
                                       e.preventDefault();
-                                      setActivePdfUrl(`http://localhost:8000/pdfs/${href}`);
+                                      let finalUrl = `http://localhost:8000/pdfs/${href}`;
+                                      
+                                      // Extract the text content from the AST node to reliably find the page number
+                                      let textContent = "";
+                                      if (node && node.children) {
+                                        textContent = node.children.map((c: any) => c.value || '').join('');
+                                      } else {
+                                        textContent = String(children);
+                                      }
+                                      
+                                      // Look for "(Page X)" and append it to the PDF URL
+                                      const pageMatch = textContent.match(/\(Page\s*(\d+)\)/i);
+                                      if (pageMatch) {
+                                        finalUrl += `#page=${pageMatch[1]}`;
+                                      }
+
+                                      setActivePdfUrl(finalUrl);
                                       if (isPdfFullScreen) setIsPdfFullScreen(false);
                                     }}
                                     className="inline-flex items-center gap-1 font-semibold text-orange-600 hover:text-orange-700 bg-orange-50 hover:bg-orange-100 px-1.5 py-0.5 rounded transition-colors group"
@@ -763,7 +779,7 @@ export default function ChatPage() {
         </div>
 
         <div className="p-4 bg-slate-50 border-t border-slate-200">
-          <div className="max-w-4xl mx-auto relative flex items-end gap-2 bg-white border border-slate-300 rounded-2xl p-2 shadow-sm focus-within:ring-2 focus-within:ring-orange-500/20 focus-within:border-orange-500 transition-all">
+          <div className="max-w-6xl w-full mx-auto relative flex items-end gap-2 bg-white border border-slate-300 rounded-2xl p-2 shadow-sm focus-within:ring-2 focus-within:ring-orange-500/20 focus-within:border-orange-500 transition-all">
             <textarea
               value={input}
               onChange={(e) => setInput(e.target.value)}
