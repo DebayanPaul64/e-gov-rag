@@ -1,4 +1,6 @@
 import os
+import re
+import time
 import asyncio
 import urllib.parse
 from sqlalchemy import text
@@ -30,7 +32,7 @@ LANGUAGE_NAMES = {
     'en': 'English', 'hi': 'Hindi', 'bn': 'Bengali', 'te': 'Telugu',
     'mr': 'Marathi', 'ta': 'Tamil', 'ur': 'Urdu', 'gu': 'Gujarati',
     'kn': 'Kannada', 'ml': 'Malayalam', 'pa': 'Punjabi', 'or': 'Odia',
-    'as': 'Assamese', 'es': 'Spanish',
+    'as': 'Assamese',
 }
 
 def detect_language_name(text_input):
@@ -46,12 +48,14 @@ async def translate_query_to_english(query, detected_lang_name):
     if detected_lang_name == 'English':
         return query
         
+    start_time = time.time()
     prompt = f"Translate the following text to English. Return ONLY the English translation, no other words.\n\nText: {query}"
     try:
         response = await client.aio.models.generate_content(
             model='gemini-3.5-flash-lite',
             contents=prompt,
         )
+        print(f"[Timer] Query translation took {time.time() - start_time:.4f}s")
         return response.text.strip()
     except Exception as e:
         print(f"Translation failed: {e}")
@@ -106,21 +110,24 @@ def _sync_retrieve_context(query, top_k):
             context_pieces.append(piece)
             sources.append(f"{res.source} (Page {res.page})")
             
-        # Return a LIST of strings, NOT a joined string, so the Cross-Encoder can score them individually
         return context_pieces, list(set(sources))
     finally:
         db.close()
 
-async def retrieve_context(query, top_k=15):
+async def retrieve_context(query, top_k=30):
     """Retrieves relevant chunks via a background thread to keep the event loop free."""
-    return await asyncio.to_thread(_sync_retrieve_context, query, top_k)
+    start_time = time.time()
+    result = await asyncio.to_thread(_sync_retrieve_context, query, top_k)
+    print(f"[Timer] Database retrieval (top_k={top_k}) took {time.time() - start_time:.4f}s")
+    return result
 
-async def rewrite_query(original_query, history, detected_lang_name):
-    """Rewrites follow-up questions into standalone search queries using conversation history."""
+async def rewrite_query(original_query, history, detected_lang_name, max_retries=3):
+    """Rewrites follow-up questions into standalone search queries using conversation history, with retries."""
     if not history:
         print("[*] No conversation history found. Skipping query rewrite.")
         return original_query
         
+    start_time = time.time()
     history_text = "\n".join([f"{msg['role'].capitalize()}: {msg['content']}" for msg in history])
     
     prompt = f"""
@@ -136,23 +143,35 @@ async def rewrite_query(original_query, history, detected_lang_name):
     Output ONLY the rewritten standalone search query in {detected_lang_name}. Do NOT add explanations, introductory text, or quotes.
     """
     
-    try:
-        response = await client.aio.models.generate_content(
-            model='gemini-3.5-flash-lite',
-            contents=prompt,
-        )
-        rewritten = response.text.strip()
-        print(f"[*] QUERY REWRITE SUCCESS: '{original_query}' -> '{rewritten}'")
-        return rewritten
-    except Exception as e:
-        print(f"⚠️ Query rewrite failed, falling back to original: {e}")
-        return original_query
+    base_delay = 1
+    for attempt in range(max_retries):
+        try:
+            response = await client.aio.models.generate_content(
+                model='gemini-3.5-flash-lite',
+                contents=prompt,
+            )
+            rewritten = response.text.strip()
+            print(f"[*] QUERY REWRITE SUCCESS: '{original_query}' -> '{rewritten}'")
+            print(f"[Timer] Query rewrite took {time.time() - start_time:.4f}s")
+            return rewritten
+        except errors.APIError as e:
+            if e.code in [503, 429] and attempt < max_retries - 1:
+                sleep_time = base_delay * (2 ** attempt)
+                print(f"⚠️ Rewrite API {e.code} Error. Retrying in {sleep_time}s (Attempt {attempt + 1}/{max_retries})...")
+                await asyncio.sleep(sleep_time)
+            else:
+                print(f"⚠️ Query rewrite failed after retries: {e}")
+                return original_query
+        except Exception as e:
+            print(f"⚠️ Query rewrite failed: {e}")
+            return original_query
 
-async def filter_context_chunks(search_query, chunks_list, top_k_to_keep=4):
+async def filter_context_chunks(search_query, chunks_list, top_k_to_keep=10):
     """Uses a local Cross-Encoder to rapidly score and filter a list of document chunks."""
     if not chunks_list:
         return ""
         
+    start_time = time.time()
     print(f"[*] Re-ranker evaluating {len(chunks_list)} distinct document chunks...")
 
     # Prepare pairs for the Cross-Encoder
@@ -168,32 +187,46 @@ async def filter_context_chunks(search_query, chunks_list, top_k_to_keep=4):
     best_chunks = [chunk for score, chunk in scored_chunks[:top_k_to_keep]]
     
     print(f"[*] Re-ranker selected top {len(best_chunks)} chunks out of {len(chunks_list)} candidates.")
+    print(f"[Timer] Cross-Encoder re-ranking took {time.time() - start_time:.4f}s")
     
     return "\n\n".join(best_chunks)
 
+class MockChunk:
+    """A lightweight wrapper to maintain compatibility with FastAPI stream processors that expect object.text"""
+    def __init__(self, text):
+        self.text = text
+
 async def ask_government_assistant_stream(query, history=None):
-    """Generates a streaming answer using Gemini fully asynchronously with context filtering."""
+    """Generates a streaming answer using Gemini fully asynchronously with context filtering and regex repair."""
+    request_start_time = time.time()
+    
     if history is None:
         history = []
         
     detected_lang_name = detect_language_name(query)
     
-    # 1. Contextualize the query based on past chat messages
     search_query = await rewrite_query(query, history, detected_lang_name)
-    
-    # 2. Translate the standalone search query to English for the database
     english_search_query = await translate_query_to_english(search_query, detected_lang_name)
     
-    # 3. Retrieve a WIDER context (top_k=15) using the Hybrid Search engine (Returns a list of chunks)
     raw_chunks_list, sources = await retrieve_context(english_search_query, top_k=30)
-    
-    # 4. NEW: Filter the raw chunks list to keep only highly relevant chunks
     filtered_context_text = await filter_context_chunks(english_search_query, raw_chunks_list, top_k_to_keep=10)
     
-    # 5. Final Generation Prompt
+    prep_time = time.time() - request_start_time
+    print(f"[Timer] Total prep time before LLM stream: {prep_time:.4f}s")
+    
+    # Format a brief history string for the final LLM as a backup context filter
+    history_context = ""
+    if history:
+        history_context = "Previous Conversation Context:\n" + "\n".join([f"{msg['role'].capitalize()}: {msg['content']}" for msg in history[-2:]])
+    
     prompt = f"""
-    You are an official e-Gov AI Assistant (YojnaAI). Answer the user's query using ONLY the provided context.
+    You are an official e-Gov AI Assistant (YojnaAI). Answer the user's query using ONLY the provided Document Context.
     If the answer is not in the context, say "I cannot find the answer in the official documents."
+    
+    {history_context}
+    
+    CRITICAL FILTERING INSTRUCTION: 
+    If the user's query contains pronouns (like "it", "they", "this", "these") or refers to previous topics (like "the first one", "earlier"), use the 'Previous Conversation Context' to resolve exactly who, what, or which scheme they are asking about. Ignore any documents in the context that do not directly match this specific entity, topic, or demographic.
     
     CRITICAL LANGUAGE INSTRUCTION:
     You MUST write your entire response strictly in {detected_lang_name}. Do NOT use any other language. Translate the provided English context accurately into {detected_lang_name}.
@@ -210,29 +243,59 @@ async def ask_government_assistant_stream(query, history=None):
     
     Do NOT wrap the Markdown links in extra parentheses. Do NOT omit the (URL) part.
     
-    Context:
+    Document Context:
     {filtered_context_text}
     
     Resolved Query ({detected_lang_name}): {search_query}
     """
     
-    async def resilient_stream_generator(max_retries=2):
+    async def resilient_stream_generator(max_retries=3):
         base_delay = 1
+        # Regex matches [Filename.pdf (Page X)] that is NOT followed by an opening parenthesis
+        # We capture the Filename (\1) and Page Number (\2) to rebuild the full Markdown link
+        citation_pattern = re.compile(r'\[([^\]]+?)\s*\(Page\s*(\d+)\)\](?!\()')
+        
         for attempt in range(max_retries):
             try:
+                stream_start_time = time.time()
                 stream = await client.aio.models.generate_content_stream(
                     model='gemini-3.5-flash-lite',
                     contents=prompt,
                 )
+                
                 first_chunk_yielded = False
+                buffer = ""
+                
                 async for chunk in stream:
-                    first_chunk_yielded = True
-                    yield chunk
+                    if chunk.text:
+                        buffer += chunk.text
+                        
+                        if not first_chunk_yielded:
+                            ttft = time.time() - stream_start_time
+                            print(f"[Timer] Time to First Token (TTFT): {ttft:.4f}s")
+                            first_chunk_yielded = True
+                        
+                        # Keep the last 50 chars in the buffer so we don't accidentally run regex on a half-finished citation
+                        if len(buffer) > 50:
+                            process_text = buffer[:-50]
+                            buffer = buffer[-50:]
+                            
+                            # Repair broken markdown on the fly
+                            fixed_text = citation_pattern.sub(r'[\1 (Page \2)](\1)', process_text)
+                            yield MockChunk(fixed_text)
+                
+                # Flush and repair any remaining text in the buffer at the end of the stream
+                if buffer:
+                    fixed_text = citation_pattern.sub(r'[\1 (Page \2)](\1)', buffer)
+                    yield MockChunk(fixed_text)
+                
+                total_time = time.time() - request_start_time
+                print(f"[Timer] Total end-to-end request time: {total_time:.4f}s")
                 return
             except errors.APIError as e:
                 if e.code in [503, 429] and not first_chunk_yielded and attempt < max_retries - 1:
                     sleep_time = base_delay * (2 ** attempt)
-                    print(f"⚠️ API {e.code} Error. Retrying in {sleep_time}s (Attempt {attempt + 1}/{max_retries})...")
+                    print(f"⚠️ Stream API {e.code} Error. Retrying in {sleep_time}s (Attempt {attempt + 1}/{max_retries})...")
                     await asyncio.sleep(sleep_time)
                 else:
                     raise e
