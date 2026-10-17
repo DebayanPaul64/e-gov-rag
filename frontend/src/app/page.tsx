@@ -3,6 +3,20 @@
 import { useState, useEffect, useRef } from "react";
 import ReactMarkdown from "react-markdown";
 import { useSession, signIn, signOut } from "next-auth/react";
+import dynamic from 'next/dynamic';
+import 'react-pdf/dist/Page/AnnotationLayer.css';
+import 'react-pdf/dist/Page/TextLayer.css';
+
+// Dynamically load Document and Page with SSR disabled to prevent "Iterator is not defined" server errors
+const Document = dynamic(() => import('react-pdf').then(mod => mod.Document), { ssr: false });
+const Page = dynamic(() => import('react-pdf').then(mod => mod.Page), { ssr: false });
+
+// Initialize the PDF worker strictly on the client side
+if (typeof window !== "undefined") {
+  import('react-pdf').then(({ pdfjs }) => {
+    pdfjs.GlobalWorkerOptions.workerSrc = `//unpkg.com/pdfjs-dist@${pdfjs.version}/build/pdf.worker.min.mjs`;
+  });
+}
 
 interface Message {
   role: "user" | "assistant";
@@ -20,10 +34,13 @@ export default function ChatPage() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+  
   const [activePdfUrl, setActivePdfUrl] = useState<string | null>(null);
+  const [pdfPage, setPdfPage] = useState<number>(1);
+  const [numPages, setNumPages] = useState<number | null>(null);
   
   const [conversationId, setConversationId] = useState<number | null>(null);
-  const conversationIdRef = useRef<number | null>(null); // Absolute source of truth for API calls
+  const conversationIdRef = useRef<number | null>(null);
 
   const [conversations, setConversations] = useState<ConversationItem[]>([]);
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
@@ -104,6 +121,20 @@ export default function ChatPage() {
       document.body.style.cursor = 'default';
     };
   }, [isDragging]);
+
+  const onDocumentLoadSuccess = ({ numPages }: { numPages: number }) => {
+    setNumPages(numPages);
+  };
+
+  // Enable smooth mouse wheel scrolling between pages
+  const handlePdfWheelScroll = (e: React.WheelEvent) => {
+    if (!numPages) return;
+    if (e.deltaY > 30) {
+      setPdfPage((prev) => Math.min(numPages, prev + 1));
+    } else if (e.deltaY < -30) {
+      setPdfPage((prev) => Math.max(1, prev - 1));
+    }
+  };
 
   const loadConversation = async (id: number) => {
     if (isLoading) stopGenerating();
@@ -706,8 +737,8 @@ export default function ChatPage() {
                                     onClick={(e) => {
                                       e.preventDefault();
                                       let finalUrl = `http://localhost:8000/pdfs/${href}`;
+                                      let targetPage = 1;
                                       
-                                      // Extract the text content from the AST node to reliably find the page number
                                       let textContent = "";
                                       if (node && node.children) {
                                         textContent = node.children.map((c: any) => c.value || '').join('');
@@ -715,13 +746,13 @@ export default function ChatPage() {
                                         textContent = String(children);
                                       }
                                       
-                                      // Look for "(Page X)" and append it to the PDF URL
                                       const pageMatch = textContent.match(/\(Page\s*(\d+)\)/i);
                                       if (pageMatch) {
-                                        finalUrl += `#page=${pageMatch[1]}`;
+                                        targetPage = parseInt(pageMatch[1], 10);
                                       }
 
                                       setActivePdfUrl(finalUrl);
+                                      setPdfPage(targetPage);
                                       if (isPdfFullScreen) setIsPdfFullScreen(false);
                                     }}
                                     className="inline-flex items-center gap-1 font-semibold text-orange-600 hover:text-orange-700 bg-orange-50 hover:bg-orange-100 px-1.5 py-0.5 rounded transition-colors group"
@@ -835,19 +866,50 @@ export default function ChatPage() {
 
           <div 
             style={{ width: isPdfFullScreen ? "100%" : `${pdfWidth}px` }}
-            className={`h-full flex flex-col relative shadow-2xl bg-white border-l border-slate-200 ${
+            className={`h-full flex flex-col relative shadow-2xl bg-slate-100 border-l border-slate-200 ${
               !isDragging ? "transition-all duration-300" : ""
             }`}
           >
-            <div className="bg-slate-50 text-slate-700 p-3 flex justify-between items-center text-sm border-b border-slate-200 z-10 shrink-0">
-              <div className="flex items-center gap-2 pl-2">
+            <div className="bg-white text-slate-700 p-3 flex justify-between items-center text-sm border-b border-slate-200 z-10 shrink-0">
+              <div className="flex items-center gap-3 pl-2">
                 <svg className="w-4 h-4 text-orange-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
-                <span className="font-bold tracking-wide">Document Viewer</span>
+                <div className="flex items-center gap-2">
+                  <button 
+                    onClick={() => setPdfPage(p => Math.max(1, p - 1))}
+                    disabled={pdfPage <= 1}
+                    className="p-1 rounded hover:bg-slate-100 disabled:opacity-50"
+                    title="Previous Page"
+                  >
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" /></svg>
+                  </button>
+                  <span className="font-semibold text-xs tracking-wide">
+                    Page {pdfPage} of {numPages || '--'}
+                  </span>
+                  <button 
+                    onClick={() => setPdfPage(p => (numPages && p < numPages) ? p + 1 : p)}
+                    disabled={pdfPage >= (numPages || 1)}
+                    className="p-1 rounded hover:bg-slate-100 disabled:opacity-50"
+                    title="Next Page"
+                  >
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
+                  </button>
+                </div>
               </div>
               <div className="flex items-center gap-2 shrink-0">
+                <a
+                  href={activePdfUrl}
+                  download
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-slate-500 hover:bg-slate-100 hover:text-slate-800 px-3 py-1.5 rounded-lg transition-colors text-xs font-semibold flex items-center gap-1.5"
+                  title="Download PDF"
+                >
+                  <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" /></svg>
+                  Download
+                </a>
                 <button 
                   onClick={() => setIsPdfFullScreen(!isPdfFullScreen)}
-                  className="text-slate-500 hover:bg-slate-200 hover:text-slate-800 px-3 py-1.5 rounded-lg transition-colors text-xs font-semibold flex items-center gap-1.5"
+                  className="text-slate-500 hover:bg-slate-100 hover:text-slate-800 px-3 py-1.5 rounded-lg transition-colors text-xs font-semibold flex items-center gap-1.5"
                 >
                   {isPdfFullScreen ? (
                     <><svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19V6l12-3v13M9 19c-1.105 0-2-.895-2-2V7c0-1.105.895-2 2-2h12c1.105 0 2 .895 2 2v10c0 1.105-.895 2-2 2H9z" /></svg> Split View</>
@@ -866,12 +928,35 @@ export default function ChatPage() {
                 </button>
               </div>
             </div>
-            <iframe 
-              src={activePdfUrl} 
-              className="flex-1 w-full h-full border-none bg-slate-100"
-              title="PDF Document Viewer"
+            
+            <div 
+              onWheel={handlePdfWheelScroll}
+              className="flex-1 overflow-y-auto bg-slate-200/50 flex flex-col items-center p-6 space-y-6 custom-scrollbar" 
               style={{ pointerEvents: isDragging ? "none" : "auto" }}
-            />
+            >
+              <Document 
+                file={activePdfUrl} 
+                onLoadSuccess={onDocumentLoadSuccess}
+                loading={
+                  <div className="flex flex-col items-center justify-center mt-20 gap-3 text-slate-400">
+                    <div className="w-8 h-8 border-4 border-orange-500 border-t-transparent rounded-full animate-spin"></div>
+                    <span className="text-sm font-medium">Rendering PDF...</span>
+                  </div>
+                }
+                error={<div className="text-red-500 mt-10">Failed to load PDF.</div>}
+              >
+                {numPages && pdfPage >= 1 && pdfPage <= numPages && (
+                  <Page 
+                    key={`page_${pdfPage}`}
+                    pageNumber={pdfPage} 
+                    width={isPdfFullScreen ? windowWidth - 100 : pdfWidth - 80}
+                    renderTextLayer={true}
+                    renderAnnotationLayer={true}
+                    className="shadow-xl"
+                  />
+                )}
+              </Document>
+            </div>
           </div>
         </>
       )}
