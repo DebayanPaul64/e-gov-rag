@@ -674,11 +674,20 @@ export default function ChatPage() {
                 </svg>
               </div>
               <h2 className="text-2xl font-bold text-slate-800">Namaste!</h2>
-              <p className="text-center max-w-md text-slate-500 leading-relaxed">
-                I am YojnaAI, your digital assistant for official Indian government schemes, policies, and welfare programs. How can I help you today?
+              <p className="text-center max-w-lg text-slate-500 leading-relaxed">
+                I am YojnaAI, your digital assistant for official Indian government schemes, policies, and welfare programs.
               </p>
+              <div className="flex items-center gap-2 text-xs font-semibold text-orange-600 bg-orange-50 border border-orange-200/60 px-3 py-1 rounded-full">
+                <span>🌐 Supports queries in English, हिंदी, বাংলা, and more</span>
+              </div>
               <div className="flex gap-2 flex-wrap justify-center mt-4 max-w-2xl">
-                {["What is PM Kisan?", "Schemes for teachers", "Eligibility for Ayushman Bharat"].map((suggestion, i) => (
+                {[
+                  "What is PM Kisan?",
+                  "पीएम किसान योजना क्या है?",
+                  "কৃষক বন্ধু প্রকল্প কি?",
+                  "Schemes for teachers",
+                  "Eligibility for Ayushman Bharat"
+                ].map((suggestion, i) => (
                   <button 
                     key={i}
                     onClick={() => { setInput(suggestion); setTimeout(() => sendMessage(), 10); }}
@@ -820,7 +829,7 @@ export default function ChatPage() {
                   sendMessage();
                 }
               }}
-              placeholder="Ask about PM Kisan, Ayushman Bharat, or other schemes..."
+              placeholder="Ask in English, हिंदी, বাংলা... (e.g. What is PM Kisan / पीएम किसान क्या है?)"
               className="flex-1 max-h-32 min-h-[44px] p-2.5 bg-transparent resize-none focus:outline-none text-slate-800 placeholder-slate-400 text-base"
               rows={1}
             />
@@ -846,7 +855,7 @@ export default function ChatPage() {
             )}
           </div>
           <div className="text-center mt-2 text-xs text-slate-400">
-            YojnaAI retrieves information strictly from official Indian Government documents.
+            YojnaAI answers in your language strictly using official Indian Government documents.
           </div>
         </div>
       </div>
