@@ -235,18 +235,19 @@ async def stream_groq_fallback(prompt: str):
 
 def repair_citations(text: str, citation_pattern) -> str:
     """Repairs both multi-citation brackets [a (Page 1), b (Page 2)] and single [a (Page 1)] citations."""
-    multi_pattern = re.compile(r'\[([^\]]*?\(Page\s*\d+\)\s*,\s*[^\]]*?\(Page\s*\d+\)[^\]]*)\](?!\()')
+    multi_pattern = re.compile(r'\[([^\]]*?\(Page\s*[\d\-]+\)\s*,\s*[^\]]*?\(Page\s*[\d\-]+\)[^\]]*)\](?!\()')
     def split_multi(match):
         parts = [p.strip() for p in match.group(1).split(',')]
         repaired = []
         for p in parts:
-            m = re.match(r'^(.+?)\s*\(Page\s*(\d+)\)$', p)
+            m = re.match(r'^(.+?)\s*\(Page\s*([\d\-]+)\)$', p)
             if m:
                 repaired.append(f"[{m.group(1)} (Page {m.group(2)})]({m.group(1)})")
             else:
                 repaired.append(p)
         return ", ".join(repaired)
     text = multi_pattern.sub(split_multi, text)
+    text = re.sub(r'\|\s+\|', '|\n|', text)
     return citation_pattern.sub(r'[\1 (Page \2)](\1)', text)
 
 
@@ -291,13 +292,18 @@ async def ask_government_assistant_stream(query, history=None):
     1. You MUST write your entire response strictly in {detected_lang_name}. Do NOT use English unless quoting exact scheme names or PDF filenames.
     2. Provide a DETAILED, THOROUGH, and WELL-STRUCTURED answer in {detected_lang_name}. Do NOT summarize or shorten the information.
     3. Include all relevant sections from the context using clean Markdown formatting:
+       - When listing multiple schemes, format each scheme title as a `###` heading (e.g., `### 1. Scheme Name`).
+       - Use clean bullet points with bold labels (e.g., `* **Key Objectives:** ...`) instead of 2-column `Section | Details` tables. Reserve tables only for genuine multi-row comparison data.
+       - Keep introductory paragraphs short (2-3 sentences max) with blank lines between paragraphs.
+       - Format numbers and currency with standard commas (e.g., `₹1,400`, `₹42,000`, `90,560`), never spaces.
+       - Avoid italicizing long clauses.
        - **Key Objectives / Purpose** (मुख्य उद्देश्य / উদ্দেশ্য)
        - **Financial & Welfare Benefits** (वित्तीय लाभ / আর্থিক সুবিধা)
        - **Eligibility Criteria & Beneficiary Definition** (पात्रता / যোগ্যতার মানদণ্ড)
        - **Application / Important Details** if available.
     
     CRITICAL INSTRUCTION FOR CITATIONS (STRICT MARKDOWN REQUIRED): 
-    You MUST cite your sources inline for every claim. 
+    Cite your sources cleanly once per scheme or paragraph (do NOT repeat the exact same citation on every bullet point of the same scheme). If the user asks for a tabular format, output ONLY the table (do NOT repeat a bulleted list above it) and keep it to 3-4 compact columns. 
     You MUST format citations EXACTLY as clean, standard Markdown links using the DOCUMENT and URL metadata. Keep the document name and page number intact.
     
     Format: [DOCUMENT_NAME (Page X)](URL)
@@ -316,7 +322,7 @@ async def ask_government_assistant_stream(query, history=None):
         base_delay = 1
         # Regex matches [Filename.pdf (Page X)] that is NOT followed by an opening parenthesis
         # We capture the Filename (\1) and Page Number (\2) to rebuild the full Markdown link
-        citation_pattern = re.compile(r'\[([^\]]+?)\s*\(Page\s*(\d+)\)\](?!\()')
+        citation_pattern = re.compile(r'\[([^\]]+?)\s*\(Page\s*([\d\-]+)\)\](?!\()')
         
         for attempt in range(max_retries):
             try:

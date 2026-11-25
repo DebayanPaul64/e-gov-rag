@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef } from "react";
 import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 import { useSession, signIn, signOut } from "next-auth/react";
 import dynamic from 'next/dynamic';
 import 'react-pdf/dist/Page/AnnotationLayer.css';
@@ -738,6 +739,7 @@ export default function ChatPage() {
                         </span>
                       ) : (
                         <ReactMarkdown
+                          remarkPlugins={[remarkGfm]}
                           components={{
                             a: ({ node, href, children, ...props }) => {
                               if (href && href.includes(".pdf")) {
