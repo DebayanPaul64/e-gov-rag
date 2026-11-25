@@ -22,7 +22,11 @@ load_dotenv()
 client = genai.Client()
 
 print("Loading Embedding Model (Strict Offline Mode)...")
-embedding_model = SentenceTransformer("paraphrase-multilingual-MiniLM-L12-v2", local_files_only=True)
+try:
+    embedding_model = SentenceTransformer("paraphrase-multilingual-MiniLM-L12-v2", local_files_only=True)
+except Exception:
+    print("Embedding model not found in local cache. Downloading...")
+    embedding_model = SentenceTransformer("paraphrase-multilingual-MiniLM-L12-v2", local_files_only=False)
 
 print("Loading Cross-Encoder Model...")
 reranker = CrossEncoder("cross-encoder/ms-marco-MiniLM-L-6-v2")

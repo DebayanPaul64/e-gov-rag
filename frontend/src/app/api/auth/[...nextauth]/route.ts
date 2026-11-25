@@ -14,7 +14,8 @@ const handler = NextAuth({
 
         try {
           // Send the credentials to the FastAPI backend for secure verification
-          const res = await fetch("http://localhost:8000/api/auth/verify", {
+          const backendUrl = process.env.BACKEND_URL || process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+          const res = await fetch(`${backendUrl}/api/auth/verify`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({

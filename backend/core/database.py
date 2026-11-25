@@ -3,7 +3,12 @@ from sqlalchemy.orm import sessionmaker, declarative_base
 
 # 1. Use 'localhost' instead of 127.0.0.1 so Docker's internal proxy handles the route.
 # 2. Add ?gssencmode=disable to prevent PostgreSQL from hanging on authentication lookups.
-SQLALCHEMY_DATABASE_URL = "postgresql://postgres:mysecretpassword@localhost:5433/postgres?gssencmode=disable"
+import os
+
+SQLALCHEMY_DATABASE_URL = os.getenv(
+    "DATABASE_URL",
+    "postgresql://postgres:mysecretpassword@localhost:5433/postgres?gssencmode=disable"
+)
 
 # 3. Enforce a strict 5-second connection timeout so it fails fast instead of hanging for 3 minutes.
 engine = create_engine(
