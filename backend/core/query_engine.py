@@ -1,7 +1,9 @@
 import os
 import re
+import json
 import time
 import asyncio
+import httpx
 import urllib.parse
 from sqlalchemy import text
 from sentence_transformers import SentenceTransformer, CrossEncoder
@@ -195,6 +197,42 @@ async def filter_context_chunks(search_query, chunks_list, top_k_to_keep=10):
     
     return "\n\n".join(best_chunks)
 
+async def stream_groq_fallback(prompt: str):
+    """Streams a fallback response from Groq when Gemini is rate-limited or unavailable."""
+    groq_api_key = os.getenv("GROQ_API_KEY")
+    if not groq_api_key:
+        raise RuntimeError("GROQ_API_KEY is not set for fallback.")
+
+    url = "https://api.groq.com/openai/v1/chat/completions"
+    headers = {
+        "Authorization": f"Bearer {groq_api_key}",
+        "Content-Type": "application/json",
+    }
+    payload = {
+        "model": "openai/gpt-oss-120b",
+        "messages": [{"role": "user", "content": prompt}],
+        "stream": True,
+        "temperature": 0.2,
+    }
+
+    async with httpx.AsyncClient(timeout=60.0) as http_client:
+        async with http_client.stream("POST", url, headers=headers, json=payload) as resp:
+            resp.raise_for_status()
+            async for line in resp.aiter_lines():
+                if not line.startswith("data: "):
+                    continue
+                data_str = line[len("data: "):].strip()
+                if data_str == "[DONE]":
+                    break
+                try:
+                    data = json.loads(data_str)
+                    delta = data["choices"][0]["delta"].get("content", "")
+                    if delta:
+                        yield delta
+                except Exception:
+                    continue
+
+
 class MockChunk:
     """A lightweight wrapper to maintain compatibility with FastAPI stream processors that expect object.text"""
     def __init__(self, text):
@@ -305,6 +343,20 @@ async def ask_government_assistant_stream(query, history=None):
                     sleep_time = base_delay * (2 ** attempt)
                     print(f"⚠️ Stream API {e.code} Error. Retrying in {sleep_time}s (Attempt {attempt + 1}/{max_retries})...")
                     await asyncio.sleep(sleep_time)
+                elif e.code in [503, 429] and os.getenv("GROQ_API_KEY"):
+                    print("⚠️ Gemini unavailable. Switching to Groq (llama-3.3-70b-versatile) fallback...")
+                    buffer = ""
+                    async for text_chunk in stream_groq_fallback(prompt):
+                        buffer += text_chunk
+                        if len(buffer) > 50:
+                            process_text = buffer[:-50]
+                            buffer = buffer[-50:]
+                            fixed_text = citation_pattern.sub(r'[\1 (Page \2)](\1)', process_text)
+                            yield MockChunk(fixed_text)
+                    if buffer:
+                        fixed_text = citation_pattern.sub(r'[\1 (Page \2)](\1)', buffer)
+                        yield MockChunk(fixed_text)
+                    return
                 else:
                     raise e
             except Exception as e:

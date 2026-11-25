@@ -684,7 +684,7 @@ export default function ChatPage() {
                 {[
                   "What is PM Kisan?",
                   "पीएम किसान योजना क्या है?",
-                  "কৃষক বন্ধু প্রকল্প কি?",
+                  "পিএম কিষান যোজনা কী?",
                   "Schemes for teachers",
                   "Eligibility for Ayushman Bharat"
                 ].map((suggestion, i) => (
