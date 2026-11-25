@@ -233,6 +233,23 @@ async def stream_groq_fallback(prompt: str):
                     continue
 
 
+def repair_citations(text: str, citation_pattern) -> str:
+    """Repairs both multi-citation brackets [a (Page 1), b (Page 2)] and single [a (Page 1)] citations."""
+    multi_pattern = re.compile(r'\[([^\]]*?\(Page\s*\d+\)\s*,\s*[^\]]*?\(Page\s*\d+\)[^\]]*)\](?!\()')
+    def split_multi(match):
+        parts = [p.strip() for p in match.group(1).split(',')]
+        repaired = []
+        for p in parts:
+            m = re.match(r'^(.+?)\s*\(Page\s*(\d+)\)$', p)
+            if m:
+                repaired.append(f"[{m.group(1)} (Page {m.group(2)})]({m.group(1)})")
+            else:
+                repaired.append(p)
+        return ", ".join(repaired)
+    text = multi_pattern.sub(split_multi, text)
+    return citation_pattern.sub(r'[\1 (Page \2)](\1)', text)
+
+
 class MockChunk:
     """A lightweight wrapper to maintain compatibility with FastAPI stream processors that expect object.text"""
     def __init__(self, text):
@@ -322,17 +339,17 @@ async def ask_government_assistant_stream(query, history=None):
                             first_chunk_yielded = True
                         
                         # Keep the last 50 chars in the buffer so we don't accidentally run regex on a half-finished citation
-                        if len(buffer) > 50:
-                            process_text = buffer[:-50]
-                            buffer = buffer[-50:]
+                        if len(buffer) > 150:
+                            process_text = buffer[:-150]
+                            buffer = buffer[-150:]
                             
                             # Repair broken markdown on the fly
-                            fixed_text = citation_pattern.sub(r'[\1 (Page \2)](\1)', process_text)
+                            fixed_text = repair_citations(process_text, citation_pattern)
                             yield MockChunk(fixed_text)
                 
                 # Flush and repair any remaining text in the buffer at the end of the stream
                 if buffer:
-                    fixed_text = citation_pattern.sub(r'[\1 (Page \2)](\1)', buffer)
+                    fixed_text = repair_citations(buffer, citation_pattern)
                     yield MockChunk(fixed_text)
                 
                 total_time = time.time() - request_start_time
@@ -344,17 +361,19 @@ async def ask_government_assistant_stream(query, history=None):
                     print(f"⚠️ Stream API {e.code} Error. Retrying in {sleep_time}s (Attempt {attempt + 1}/{max_retries})...")
                     await asyncio.sleep(sleep_time)
                 elif e.code in [503, 429] and os.getenv("GROQ_API_KEY"):
-                    print("⚠️ Gemini unavailable. Switching to Groq (llama-3.3-70b-versatile) fallback...")
+                    print("⚠️ Gemini unavailable. Switching to Groq (openai/gpt-oss-120b) fallback...")
+                    if first_chunk_yielded:
+                        yield MockChunk("\n\n---\n\n")
                     buffer = ""
                     async for text_chunk in stream_groq_fallback(prompt):
                         buffer += text_chunk
-                        if len(buffer) > 50:
-                            process_text = buffer[:-50]
-                            buffer = buffer[-50:]
-                            fixed_text = citation_pattern.sub(r'[\1 (Page \2)](\1)', process_text)
+                        if len(buffer) > 150:
+                            process_text = buffer[:-150]
+                            buffer = buffer[-150:]
+                            fixed_text = repair_citations(process_text, citation_pattern)
                             yield MockChunk(fixed_text)
                     if buffer:
-                        fixed_text = citation_pattern.sub(r'[\1 (Page \2)](\1)', buffer)
+                        fixed_text = repair_citations(buffer, citation_pattern)
                         yield MockChunk(fixed_text)
                     return
                 else:
