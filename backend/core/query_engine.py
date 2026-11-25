@@ -248,7 +248,8 @@ def repair_citations(text: str, citation_pattern) -> str:
         return ", ".join(repaired)
     text = multi_pattern.sub(split_multi, text)
     text = re.sub(r'\|\s+\|', '|\n|', text)
-    return citation_pattern.sub(r'[\1 (Page \2)](\1)', text)
+    text = citation_pattern.sub(r'[\1 (Page \2)](\1)', text)
+    return re.sub(r'(\[[^\]]+\]\([^)]+\))\s*\.', r'. \1', text)
 
 
 class MockChunk:
