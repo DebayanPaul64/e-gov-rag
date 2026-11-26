@@ -1,3 +1,4 @@
+@import url("https://fonts.googleapis.com/css2?family=Noto+Sans+Bengali:wght@400;600;700&family=Noto+Sans+Devanagari:wght@400;600;700&display=swap");
 @import "tailwindcss";
 /* Markdown Table Styling */
 table {
@@ -58,4 +59,9 @@ li {
 hr {
   border-color: #e2e8f0;
   margin: 1.25rem 0;
+}
+
+body {
+  font-family: 'Inter', 'Noto Sans Devanagari', 'Noto Sans Bengali', system-ui, sans-serif;
+  background-color: #FAF9F6;
 }

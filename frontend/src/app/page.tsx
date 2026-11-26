@@ -111,6 +111,7 @@ export default function ChatPage() {
   const [isPdfFullScreen, setIsPdfFullScreen] = useState(false);
   
   const [windowWidth, setWindowWidth] = useState(1200);
+  const [uiLang, setUiLang] = useState<"en" | "hi" | "bn">("en");
 
   const abortControllerRef = useRef<AbortController | null>(null);
 
@@ -483,7 +484,7 @@ export default function ChatPage() {
   const headerOpacity = Math.max(0, Math.min(1, (currentChatWidth - 250) / 300));
 
   return (
-    <div className="flex h-screen bg-slate-50 overflow-hidden font-sans relative">
+    <div className="flex h-screen bg-[#FAF9F6] overflow-hidden font-sans relative">
       
       {showLoginModal && (
         <div className="absolute inset-0 z-[100] flex items-center justify-center bg-slate-900/40 backdrop-blur-sm transition-all duration-300 px-4">
@@ -575,7 +576,7 @@ export default function ChatPage() {
       )}
 
       <div 
-        className={`bg-slate-900 text-slate-300 flex flex-col flex-shrink-0 transition-all duration-300 ease-in-out ${
+        className={`bg-[#161E3A] text-slate-300 flex flex-col flex-shrink-0 transition-all duration-300 ease-in-out ${
           isSidebarOpen && !isPdfFullScreen ? "w-[260px]" : "w-0"
         } overflow-hidden z-20 shadow-xl`}
       >
@@ -679,7 +680,7 @@ export default function ChatPage() {
         
         <div className="absolute top-0 left-0 right-0 z-30 pointer-events-none">
           <div className="h-1 w-full bg-gradient-to-r from-orange-500 via-white to-green-600" />
-          <header className="bg-white/80 backdrop-blur-md text-slate-800 h-[68px] shadow-sm border-b border-slate-200 overflow-hidden relative pointer-events-auto">
+          <header className="bg-[#FAF9F6]/90 backdrop-blur-md text-slate-800 h-[68px] shadow-sm border-b border-stone-200 overflow-hidden relative pointer-events-auto">
           <div 
             className="absolute inset-0 flex justify-between items-center px-5 min-w-[500px]"
             style={{ 
@@ -696,8 +697,8 @@ export default function ChatPage() {
               >
                 <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" /></svg>
               </button>
-              <h1 className="text-xl font-extrabold text-slate-800 tracking-tight">Yojna<span className="text-orange-500">AI</span></h1>
-              <span className="bg-green-50 border border-green-200 text-green-700 text-[10px] uppercase tracking-wider px-2 py-0.5 rounded-full font-bold ml-1">
+              <h1 className="text-xl font-extrabold text-[#1E2952] tracking-tight">Yojna<span className="text-orange-600">AI</span></h1>
+              <span className="bg-green-50 border border-green-700/20 text-[#15803D] text-[10px] uppercase tracking-wider px-2 py-0.5 rounded-full font-bold ml-1">
                 RAG Powered
               </span>
             </div>
@@ -709,33 +710,83 @@ export default function ChatPage() {
 
         <div className="h-full w-full overflow-y-auto px-4 pt-24 pb-36 space-y-6 scroll-smooth" style={{ maskImage: "linear-gradient(to bottom, transparent 0px, transparent 56px, black 96px, black calc(100% - 110px), transparent 100%)", WebkitMaskImage: "linear-gradient(to bottom, transparent 0px, transparent 56px, black 96px, black calc(100% - 110px), transparent 100%)" }}>
           {messages.length === 0 && !isLoading && (
-            <div className="h-full flex flex-col items-center justify-center text-slate-500 space-y-5 animate-in fade-in duration-700">
-              <div className="w-20 h-20 bg-orange-50 rounded-2xl flex items-center justify-center shadow-sm border border-orange-100/50">
-                 <svg className="w-10 h-10 text-orange-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
+            <div className="relative h-full flex flex-col items-center justify-center text-slate-600 space-y-5 animate-in fade-in duration-700 overflow-hidden">
+              {/* Subtle Ashoka Chakra Watermark */}
+              <svg className="pointer-events-none absolute w-[420px] h-[420px] text-[#1E2952] opacity-[0.03]" viewBox="0 0 100 100" fill="none" stroke="currentColor">
+                <circle cx="50" cy="50" r="44" strokeWidth="2.5" />
+                <circle cx="50" cy="50" r="8" strokeWidth="2" />
+                {Array.from({ length: 24 }).map((_, idx) => {
+                  const angle = (idx * 15 * Math.PI) / 180;
+                  return (
+                    <line
+                      key={idx}
+                      x1={50 + 8 * Math.cos(angle)}
+                      y1={50 + 8 * Math.sin(angle)}
+                      x2={50 + 44 * Math.cos(angle)}
+                      y2={50 + 44 * Math.sin(angle)}
+                      strokeWidth="1.2"
+                    />
+                  );
+                })}
+              </svg>
+              {/* Subtle Floating Indic Script Watermarks */}
+              <span className="pointer-events-none absolute top-12 left-12 text-6xl font-bold text-[#1E2952] opacity-[0.03] select-none">अ</span>
+              <span className="pointer-events-none absolute top-16 right-16 text-6xl font-bold text-orange-600 opacity-[0.035] select-none">ক</span>
+              <span className="pointer-events-none absolute bottom-20 left-20 text-5xl font-bold text-[#15803D] opacity-[0.03] select-none">அ</span>
+              <span className="pointer-events-none absolute bottom-16 right-20 text-5xl font-bold text-[#1E2952] opacity-[0.03] select-none">అ</span>
+
+              {/* Indian Arch Hero Badge with Custom Lotus-Book Icon */}
+              <div className="relative w-20 h-20 bg-gradient-to-b from-orange-50 to-amber-50/60 rounded-t-[2rem] rounded-b-xl flex items-center justify-center shadow-sm border border-orange-200/70">
+                <svg className="w-10 h-10 text-orange-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M12 3c-2 3-3 5.5-3 8 0 2 1.5 3.5 3 4 1.5-.5 3-2 3-4 0-2.5-1-5-3-8z" />
+                  <path d="M9 15c-3-.5-5.5-2-7-4.5 1.5-1 3.5-1.2 5.5-.5" />
+                  <path d="M15 15c3-.5 5.5-2 7-4.5-1.5-1-3.5-1.2-5.5-.5" />
+                  <path d="M4 18c2.5-1 5.5-1 8 1 2.5-2 5.5-2 8-1" />
                 </svg>
               </div>
-              <h2 className="text-2xl font-bold text-slate-800">Namaste!</h2>
-              <p className="text-center max-w-lg text-slate-500 leading-relaxed">
-                I am YojnaAI, your digital assistant for official Indian government schemes, policies, and welfare programs.
+
+              <h2 className="relative text-2xl font-bold text-[#1E2952]">
+                {uiLang === "hi" ? "नमस्ते!" : uiLang === "bn" ? "নমস্কার!" : "नमस्ते! • Namaste!"}
+              </h2>
+              <p className="relative text-center max-w-lg text-slate-600 leading-relaxed">
+                {uiLang === "hi"
+                  ? "मैं योजनाAI हूँ — आधिकारिक भारतीय सरकारी योजनाओं और नीतियों के लिए आपका डिजिटल सहायक।"
+                  : uiLang === "bn"
+                  ? "আমি যোজনাAI — সরকারি প্রকল্প ও জনকল্যাণমূলক নীতির জন্য আপনার ডিজিটাল সহায়ক।"
+                  : "I am YojnaAI, your digital assistant for official Indian government schemes, policies, and welfare programs."}
               </p>
-              <div className="flex items-center gap-2 text-xs font-semibold text-orange-600 bg-orange-50 border border-orange-200/60 px-3 py-1 rounded-full">
-                <span>🌐 Supports queries in English, हिंदी, বাংলা, and more</span>
-              </div>
-              <div className="flex gap-2 flex-wrap justify-center mt-4 max-w-2xl">
-                {[
-                  "What is PM Kisan?",
-                  "पीएम किसान योजना क्या है?",
-                  "পিএম কিষান যোজনা কী?",
-                  "Schemes for teachers",
-                  "Eligibility for Ayushman Bharat"
-                ].map((suggestion, i) => (
-                  <button 
-                    key={i}
-                    onClick={() => { setInput(suggestion); setTimeout(() => sendMessage(), 10); }}
-                    className="bg-white border border-slate-200 text-slate-600 px-4 py-2 rounded-full text-sm hover:border-orange-300 hover:text-orange-600 transition-colors shadow-sm"
+
+              {/* Bhashini-Style Interactive Language Selector Pill */}
+              <div className="relative flex items-center gap-1.5 text-xs font-semibold text-[#1E2952] bg-white border border-stone-200 px-2.5 py-1 rounded-full shadow-sm">
+                <span className="text-orange-600 font-bold px-1">अ / A</span>
+                {(["en", "hi", "bn"] as const).map((lang) => (
+                  <button
+                    key={lang}
+                    onClick={() => setUiLang(lang)}
+                    className={`px-2 py-0.5 rounded-full transition-colors ${
+                      uiLang === lang ? "bg-orange-600 text-white" : "text-slate-600 hover:bg-stone-100"
+                    }`}
                   >
-                    {suggestion}
+                    {lang === "en" ? "English" : lang === "hi" ? "हिंदी" : "বাংলা"}
+                  </button>
+                ))}
+              </div>
+
+              <div className="relative flex gap-2 flex-wrap justify-center mt-4 max-w-2xl">
+                {[
+                  { text: "What is PM Kisan?", icon: "🌾" },
+                  { text: "पीएम किसान योजना क्या है?", icon: "🇮🇳" },
+                  { text: "পিএম কিষান যোজনা কী?", icon: "📜" },
+                  { text: "Schemes for teachers", icon: "🎓" },
+                  { text: "Eligibility for Ayushman Bharat", icon: "🩺" }
+                ].map((item, i) => (
+                  <button
+                    key={i}
+                    onClick={() => { setInput(item.text); setTimeout(() => sendMessage(), 10); }}
+                    className="bg-white border border-stone-200 text-slate-700 px-4 py-2 rounded-full text-sm hover:border-orange-400 hover:text-orange-700 hover:bg-orange-50/40 transition-colors shadow-sm flex items-center gap-1.5"
+                  >
+                    <span>{item.icon}</span>
+                    <span>{item.text}</span>
                   </button>
                 ))}
               </div>
@@ -749,7 +800,7 @@ export default function ChatPage() {
               <div key={idx} className={`flex flex-col ${msg.role === "user" ? "items-end" : "items-start"}`}>
                 <div className={`${
                   msg.role === "user" 
-                    ? "user-bubble max-w-[85%] md:max-w-[75%] px-4 py-2 bg-slate-800 text-white rounded-2xl shadow-sm" 
+                    ? "user-bubble max-w-[85%] md:max-w-[75%] px-4 py-2 bg-[#1E2952] text-white rounded-2xl shadow-sm" 
                     : "w-full py-2 text-slate-800"
                 }`}>
                   <div className="prose prose-sm md:prose-base max-w-none text-inherit overflow-visible min-h-[24px]">
@@ -870,7 +921,7 @@ export default function ChatPage() {
           </div>
         </div>
 
-        <div className="absolute bottom-0 left-0 right-0 z-30 px-4 pb-4 pt-6 pointer-events-none">
+        <div className="absolute bottom-0 left-0 right-0 z-30 px-4 pb-4 pt-6 bg-gradient-to-t from-[#FAF9F6] via-[#FAF9F6]/90 to-transparent pointer-events-none">
           <div className="pointer-events-auto max-w-6xl w-full mx-auto relative flex items-end gap-2 bg-white/80 backdrop-blur-md border border-slate-300 rounded-2xl p-2 shadow-sm focus-within:ring-2 focus-within:ring-orange-500/20 focus-within:border-orange-500 transition-all">
             <textarea
               value={input}
