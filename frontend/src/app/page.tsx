@@ -657,11 +657,11 @@ export default function ChatPage() {
         </div>
       </div>
 
-      <div className={`flex flex-col flex-1 transition-all duration-300 min-w-0 overflow-hidden ${isPdfFullScreen ? "hidden" : "flex"}`}>
+      <div className={`relative flex flex-col flex-1 h-full transition-all duration-300 min-w-0 overflow-hidden ${isPdfFullScreen ? "hidden" : "flex"}`}>
         
-        <div className="h-1 w-full bg-gradient-to-r from-orange-500 via-white to-green-600 shrink-0 z-50" />
-
-        <header className="bg-white/80 backdrop-blur-md text-slate-800 h-[68px] shadow-sm border-b border-slate-200 z-10 shrink-0 overflow-hidden relative">
+        <div className="absolute top-0 left-0 right-0 z-30 pointer-events-none">
+          <div className="h-1 w-full bg-gradient-to-r from-orange-500 via-white to-green-600" />
+          <header className="bg-white/80 backdrop-blur-md text-slate-800 h-[68px] shadow-sm border-b border-slate-200 overflow-hidden relative pointer-events-auto">
           <div 
             className="absolute inset-0 flex justify-between items-center px-5 min-w-[500px]"
             style={{ 
@@ -690,9 +690,10 @@ export default function ChatPage() {
               </svg>
             </div>
           </div>
-        </header>
+          </header>
+        </div>
 
-        <div className="flex-1 overflow-y-auto p-4 space-y-6 scroll-smooth">
+        <div className="h-full w-full overflow-y-auto px-4 pt-24 pb-36 space-y-6 scroll-smooth" style={{ maskImage: "linear-gradient(to bottom, transparent 0px, transparent 56px, black 96px, black calc(100% - 110px), transparent 100%)", WebkitMaskImage: "linear-gradient(to bottom, transparent 0px, transparent 56px, black 96px, black calc(100% - 110px), transparent 100%)" }}>
           {messages.length === 0 && !isLoading && (
             <div className="h-full flex flex-col items-center justify-center text-slate-500 space-y-5 animate-in fade-in duration-700">
               <div className="w-20 h-20 bg-orange-50 rounded-2xl flex items-center justify-center shadow-sm border border-orange-100/50">
@@ -855,8 +856,8 @@ export default function ChatPage() {
           </div>
         </div>
 
-        <div className="px-4 pb-4 pt-6 bg-gradient-to-t from-slate-50 via-slate-50 to-transparent">
-          <div className="max-w-6xl w-full mx-auto relative flex items-end gap-2 bg-white border border-slate-300 rounded-2xl p-2 shadow-sm focus-within:ring-2 focus-within:ring-orange-500/20 focus-within:border-orange-500 transition-all">
+        <div className="absolute bottom-0 left-0 right-0 z-30 px-4 pb-4 pt-6 pointer-events-none">
+          <div className="pointer-events-auto max-w-6xl w-full mx-auto relative flex items-end gap-2 bg-white/80 backdrop-blur-md border border-slate-300 rounded-2xl p-2 shadow-sm focus-within:ring-2 focus-within:ring-orange-500/20 focus-within:border-orange-500 transition-all">
             <textarea
               value={input}
               onChange={(e) => setInput(e.target.value)}
@@ -867,7 +868,7 @@ export default function ChatPage() {
                 }
               }}
               placeholder="Ask in English, हिंदी, বাংলা, or your language..."
-              className="flex-1 max-h-32 min-h-[44px] p-2.5 bg-transparent resize-none focus:outline-none text-slate-800 placeholder-slate-400 text-base"
+              className="flex-1 max-h-32 min-h-[44px] p-2.5 bg-transparent resize-none focus:outline-none text-slate-800 placeholder:text-slate-600 text-base"
               rows={1}
             />
             {isLoading ? (
@@ -891,7 +892,7 @@ export default function ChatPage() {
               </button>
             )}
           </div>
-          <div className="text-center mt-2 text-xs text-slate-400">
+          <div className="text-center mt-2 text-xs text-gray-500 font-normal">
             YojnaAI answers in your language strictly using official Indian Government documents.
           </div>
         </div>
