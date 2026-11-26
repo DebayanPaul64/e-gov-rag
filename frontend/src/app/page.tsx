@@ -35,7 +35,7 @@ function deduplicateHierarchicalCitations(content: string): string {
   let headingCitations = new Set<string>();
   const linkRegex = /\[([^\]]+?\(Page\s*[\d\-]+\))\]\(([^)]+)\)/g;
 
-  return lines.map((line) => {
+  const processed = lines.map((line) => {
     const trimmed = line.trim();
     if (/^#{1,4}\s+/.test(trimmed)) {
       headingCitations = new Set<string>();
@@ -52,6 +52,24 @@ function deduplicateHierarchicalCitations(content: string): string {
       updated = updated.replace(/\s+([.,;:])/g, '$1').replace(/,\s*([.,;:])/g, '$1').replace(/\s{2,}/g, ' ');
       return updated;
     }
+    return line;
+  });
+
+  let inSubList = false;
+  return processed.map((line) => {
+    const trimmed = line.trim();
+    if (/^#{1,4}\s+/.test(trimmed) || trimmed === '' || /^---+$/.test(trimmed)) {
+      inSubList = false;
+      return line;
+    }
+    if (/^[\*\-]\s+\*\*[^*]+:\*\*\s*$/.test(trimmed)) {
+      inSubList = true;
+      return line;
+    }
+    if (inSubList && /^[\*\-]\s+/.test(trimmed) && !/^[\*\-]\s+\*\*[^*]+:\*\*/.test(trimmed)) {
+      return '  ' + trimmed;
+    }
+    inSubList = false;
     return line;
   }).join('\n');
 }
