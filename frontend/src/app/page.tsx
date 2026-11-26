@@ -31,7 +31,8 @@ interface ConversationItem {
 }
 
 function deduplicateHierarchicalCitations(content: string): string {
-  const lines = content.split('\n');
+  const cleaned = content.replace(/\\\[/g, '[').replace(/\\\]/g, ']').replace(/\)([।.,;:])/g, ') $1');
+  const lines = cleaned.split('\n');
   let headingCitations = new Set<string>();
   const linkRegex = /\[([^\]]+?\(Page\s*[\d\-]+\))\]\(([^)]+)\)/g;
 
