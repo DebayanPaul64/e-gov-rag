@@ -311,6 +311,16 @@ async def ask_government_assistant_stream(query, history=None):
     3. Inline citations: Avoid repeating citations within running paragraphs; only use inline citations for isolated facts or claims that require separate source attribution.
     4. Consolidate consecutive pages: When information comes from consecutive pages of the same document, use a page range (e.g., `[Doc.pdf (Page 222-224)](Doc.pdf)`).
     5. Avoid ambiguity: Never move a citation to a higher-level heading unless it supports all content beneath it.
+
+    Example of CORRECT hierarchical citation (DO THIS):
+    ### 1. Sarva Shiksha Abhiyan [Doc.pdf (Page 12)](Doc.pdf)
+    * **Key Objectives / Purpose:** To provide infrastructure facilities...
+    * **Financial & Welfare Benefits:** Financial provisions are made...
+
+    Example of INCORRECT redundant citation (NEVER DO THIS):
+    ### 1. Sarva Shiksha Abhiyan [Doc.pdf (Page 12)](Doc.pdf)
+    * **Key Objectives / Purpose:** To provide infrastructure facilities... [Doc.pdf (Page 12)](Doc.pdf)
+    * **Financial & Welfare Benefits:** Financial provisions are made... [Doc.pdf (Page 12)](Doc.pdf)
     If the user asks for a tabular format, output ONLY the table (do NOT repeat a bulleted list above it) and keep it to 3-4 compact columns.
     You MUST format citations EXACTLY as clean, standard Markdown links using the DOCUMENT and URL metadata. Keep the document name and page number intact.
     

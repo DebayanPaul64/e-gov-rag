@@ -702,7 +702,9 @@ export default function ChatPage() {
           )}
           
           <div className="max-w-6xl w-full mx-auto space-y-8 pb-4 px-2 md:px-4">
-            {messages.map((msg, idx) => (
+            {messages.map((msg, idx) => {
+              const citationMap = new Map<string, number>();
+              return (
               <div key={idx} className={`flex flex-col ${msg.role === "user" ? "items-end" : "items-start"}`}>
                 <div className={`max-w-[85%] md:max-w-[75%] p-5 shadow-sm ${
                   msg.role === "user" 
@@ -743,33 +745,40 @@ export default function ChatPage() {
                           components={{
                             a: ({ node, href, children, ...props }) => {
                               if (href && href.includes(".pdf")) {
+                                let targetPage = 1;
+                                let textContent = "";
+                                if (node && node.children) {
+                                  textContent = node.children.map((c: any) => c.value || '').join('');
+                                } else {
+                                  textContent = String(children);
+                                }
+                                const pageMatch = textContent.match(/\(Page\s*(\d+)\)/i);
+                                if (pageMatch) {
+                                  targetPage = parseInt(pageMatch[1], 10);
+                                }
+                                const decodedLabel = decodeURIComponent(textContent);
+                                const citeKey = `${href}#page=${targetPage}`;
+                                if (!citationMap.has(citeKey)) {
+                                  citationMap.set(citeKey, citationMap.size + 1);
+                                }
+                                const citeNum = citationMap.get(citeKey);
+
                                 return (
                                   <button
                                     onClick={(e) => {
                                       e.preventDefault();
-                                      let finalUrl = `http://localhost:8000/pdfs/${href}`;
-                                      let targetPage = 1;
-                                      
-                                      let textContent = "";
-                                      if (node && node.children) {
-                                        textContent = node.children.map((c: any) => c.value || '').join('');
-                                      } else {
-                                        textContent = String(children);
-                                      }
-                                      
-                                      const pageMatch = textContent.match(/\(Page\s*(\d+)\)/i);
-                                      if (pageMatch) {
-                                        targetPage = parseInt(pageMatch[1], 10);
-                                      }
-
+                                      const finalUrl = `http://localhost:8000/pdfs/${href}`;
                                       setActivePdfUrl(finalUrl);
                                       setPdfPage(targetPage);
                                       if (isPdfFullScreen) setIsPdfFullScreen(false);
                                     }}
-                                    className="inline-flex items-center gap-1 font-semibold text-orange-600 hover:text-orange-700 bg-orange-50 hover:bg-orange-100 px-1.5 py-0.5 rounded transition-colors group"
+                                    className="relative group inline-flex items-center font-bold text-[11px] leading-none text-orange-600 hover:text-orange-700 bg-orange-50 hover:bg-orange-100 px-1 py-0.5 rounded ml-0.5 align-super transition-colors cursor-pointer"
+                                    title={decodedLabel}
                                   >
-                                    <svg className="w-3.5 h-3.5 opacity-70 group-hover:opacity-100" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
-                                    {typeof children === 'string' ? decodeURIComponent(children) : children}
+                                    [{citeNum}]
+                                    <span className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-150 absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 px-2.5 py-1 text-xs font-medium text-white bg-slate-800 rounded-lg shadow-lg whitespace-nowrap z-50">
+                                      {decodedLabel}
+                                    </span>
                                   </button>
                                 );
                               }
@@ -816,7 +825,8 @@ export default function ChatPage() {
                   </div>
                 )}
               </div>
-            ))}
+              );
+            })}
           </div>
         </div>
 
