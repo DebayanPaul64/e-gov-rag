@@ -31,7 +31,7 @@ interface ConversationItem {
 }
 
 function deduplicateHierarchicalCitations(content: string): string {
-  const cleaned = content.replace(/\\\[/g, '[').replace(/\\\]/g, ']').replace(/\)([।.,;:])/g, ') $1');
+  const cleaned = content.replace(/\\\[/g, '[').replace(/\\\]/g, ']').replace(/\]\(([^)\s]+),\s*\[/g, ']($1), [').replace(/\)([।.,;:])/g, ') $1');
   const lines = cleaned.split('\n');
   let headingCitations = new Set<string>();
   const linkRegex = /\[([^\]]+?\(Page\s*[\d\-]+\))\]\(([^)]+)\)/g;
@@ -113,6 +113,24 @@ export default function ChatPage() {
   
   const [windowWidth, setWindowWidth] = useState(1200);
   const [uiLang, setUiLang] = useState<"en" | "hi" | "bn">("en");
+  const [ragStatusIdx, setRagStatusIdx] = useState(0);
+
+  const ragStatuses = [
+    "Searching official gazettes & scheme records...",
+    "Verifying eligibility & benefits...",
+    "Translating & formatting response..."
+  ];
+
+  useEffect(() => {
+    if (!isLoading) {
+      setRagStatusIdx(0);
+      return;
+    }
+    const interval = setInterval(() => {
+      setRagStatusIdx((prev) => (prev + 1) % 3);
+    }, 1800);
+    return () => clearInterval(interval);
+  }, [isLoading]);
 
   const abortControllerRef = useRef<AbortController | null>(null);
 
@@ -716,7 +734,7 @@ export default function ChatPage() {
           {messages.length === 0 && !isLoading && (
             <div className="relative h-full flex flex-col items-center justify-center text-slate-600 space-y-5 animate-in fade-in duration-700 overflow-hidden">
               {/* Subtle Ashoka Chakra Watermark */}
-              <svg className="pointer-events-none absolute w-[420px] h-[420px] text-[#1E2952] opacity-[0.03]" viewBox="0 0 100 100" fill="none" stroke="currentColor">
+              <svg className="pointer-events-none absolute w-[420px] h-[420px] text-[#1E2952] opacity-[0.03] chakra-watermark" viewBox="0 0 100 100" fill="none" stroke="currentColor">
                 <circle cx="50" cy="50" r="44" strokeWidth="2.5" />
                 <circle cx="50" cy="50" r="8" strokeWidth="2" />
                 {Array.from({ length: 24 }).map((_, idx) => {
@@ -734,13 +752,13 @@ export default function ChatPage() {
                 })}
               </svg>
               {/* Subtle Floating Indic Script Watermarks */}
-              <span className="pointer-events-none absolute top-12 left-12 text-6xl font-bold text-[#1E2952] opacity-[0.03] select-none">अ</span>
-              <span className="pointer-events-none absolute top-16 right-16 text-6xl font-bold text-orange-600 opacity-[0.035] select-none">ক</span>
-              <span className="pointer-events-none absolute bottom-20 left-20 text-5xl font-bold text-[#15803D] opacity-[0.03] select-none">அ</span>
-              <span className="pointer-events-none absolute bottom-16 right-20 text-5xl font-bold text-[#1E2952] opacity-[0.03] select-none">అ</span>
+              <span className="pointer-events-none absolute top-12 left-12 text-6xl font-bold text-[#1E2952] opacity-[0.03] select-none script-float">अ</span>
+              <span className="pointer-events-none absolute top-16 right-16 text-6xl font-bold text-orange-600 opacity-[0.035] select-none script-float">ক</span>
+              <span className="pointer-events-none absolute bottom-20 left-20 text-5xl font-bold text-[#15803D] opacity-[0.03] select-none script-float">அ</span>
+              <span className="pointer-events-none absolute bottom-16 right-20 text-5xl font-bold text-[#1E2952] opacity-[0.03] select-none script-float">అ</span>
 
               {/* Indian Arch Hero Badge with Custom Lotus-Book Icon */}
-              <div className="relative w-20 h-20 bg-gradient-to-b from-orange-50 to-amber-50/60 rounded-t-[2rem] rounded-b-xl flex items-center justify-center shadow-sm border border-orange-200/70">
+              <div className="hero-stagger-1 relative w-20 h-20 bg-gradient-to-b from-orange-50 to-amber-50/60 rounded-t-[2rem] rounded-b-xl flex items-center justify-center shadow-sm border border-orange-200/70">
                 <svg className="w-10 h-10 text-orange-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
                   <path d="M12 3c-2 3-3 5.5-3 8 0 2 1.5 3.5 3 4 1.5-.5 3-2 3-4 0-2.5-1-5-3-8z" />
                   <path d="M9 15c-3-.5-5.5-2-7-4.5 1.5-1 3.5-1.2 5.5-.5" />
@@ -749,7 +767,7 @@ export default function ChatPage() {
                 </svg>
               </div>
 
-              <h2 className="relative text-2xl font-bold text-[#1E2952]">
+              <h2 className="hero-stagger-2 relative text-2xl font-bold text-[#1E2952]">
                 {uiLang === "hi" ? "नमस्ते!" : uiLang === "bn" ? "নমস্কার!" : "नमस्ते! • Namaste!"}
               </h2>
               <p className="relative text-center max-w-lg text-slate-600 leading-relaxed">
@@ -776,7 +794,7 @@ export default function ChatPage() {
                 ))}
               </div>
 
-              <div className="relative flex gap-2 flex-wrap justify-center mt-4 max-w-2xl">
+              <div className="hero-stagger-3 relative flex gap-2 flex-wrap justify-center mt-4 max-w-2xl">
                 {[
                   { text: "What is PM Kisan?", icon: "🌾" },
                   { text: "पीएम किसान योजना क्या है?", icon: "🇮🇳" },
@@ -827,15 +845,16 @@ export default function ChatPage() {
                       </div>
                     ) : (
                       msg.role === "assistant" && msg.content === "" && isLoading ? (
-                        <span className="flex items-center gap-3 text-slate-500 font-medium">
-                          <div className="flex gap-1">
-                            <div className="w-2 h-2 rounded-full bg-orange-400 animate-bounce" style={{ animationDelay: '0ms' }}></div>
-                            <div className="w-2 h-2 rounded-full bg-orange-400 animate-bounce" style={{ animationDelay: '150ms' }}></div>
-                            <div className="w-2 h-2 rounded-full bg-orange-400 animate-bounce" style={{ animationDelay: '300ms' }}></div>
+                        <div className="flex items-center gap-3 text-slate-600 font-medium py-1">
+                          <div className="tricolor-loader">
+                            <span className="tricolor-dot dot-saffron" />
+                            <span className="tricolor-dot dot-white" />
+                            <span className="tricolor-dot dot-green" />
                           </div>
-                          Reading official documents...
-                        </span>
+                          <span className="text-sm text-[#1E2952] animate-pulse">{ragStatuses[ragStatusIdx]}</span>
+                        </div>
                       ) : (
+                        <>
                         <ReactMarkdown
                           remarkPlugins={[remarkGfm]}
                           components={{
@@ -883,6 +902,10 @@ export default function ChatPage() {
                         >
                           {deduplicateHierarchicalCitations(msg.content)}
                         </ReactMarkdown>
+                        {isLoading && idx === messages.length - 1 && msg.role === "assistant" && msg.content !== "" && (
+                          <span className="streaming-cursor" />
+                        )}
+                        </>
                       )
                     )}
                   </div>
