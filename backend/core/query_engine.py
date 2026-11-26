@@ -248,6 +248,17 @@ def repair_citations(text: str, citation_pattern) -> str:
         return ", ".join(repaired)
     text = multi_pattern.sub(split_multi, text)
     text = re.sub(r'\|\s+\|', '|\n|', text)
+    # Fix [Doc1 (Page X)](Doc1, Doc2 (Page Y))
+    broken_paren = re.compile(r'\[([^\]]+?\(Page\s*[\d\-]+\))\]\(([^)]+?,\s*[^)]+?\(Page\s*[\d\-]+\))\)')
+    def fix_broken_paren(m):
+        first = m.group(1).strip()
+        first_url = first.split(' (Page')[0].strip()
+        rest = m.group(2).split(',', 1)[1].strip()
+        rest_m = re.match(r'^(.+?)\s*\(Page\s*([\d\-]+)\)$', rest)
+        if rest_m:
+            return f"[{first}]({first_url}), [{rest_m.group(1)} (Page {rest_m.group(2)})]({rest_m.group(1)})"
+        return f"[{first}]({first_url})"
+    text = broken_paren.sub(fix_broken_paren, text)
     text = citation_pattern.sub(r'[\1 (Page \2)](\1)', text)
     text = re.sub(r'\s+([.,;:])', r'\1', text)
     return text
@@ -294,8 +305,8 @@ async def ask_government_assistant_stream(query, history=None):
     1. You MUST write your entire response strictly in {detected_lang_name}. Do NOT use English unless quoting exact scheme names or PDF filenames.
     2. Provide a DETAILED, THOROUGH, and WELL-STRUCTURED answer in {detected_lang_name}. Do NOT summarize or shorten the information.
     3. Include all relevant sections from the context using clean Markdown formatting:
-       - When listing multiple schemes, format each scheme title as a `###` heading (e.g., `### 1. Scheme Name`).
-       - Use clean bullet points with bold labels (e.g., `* **Key Objectives:** ...`) instead of 2-column `Section | Details` tables. Reserve tables only for genuine multi-row comparison data.
+       - When listing multiple schemes, format each scheme title as a numbered `###` heading (e.g., `### 1. Scheme Name`, `### 2. Scheme Name`). For a single scheme, use `### Scheme Name` WITHOUT `1.`.
+       - Always use clean bullet points with inline bold labels (e.g., `* **Key Objectives / Purpose:** ...`) consistently across all schemes—do NOT put the bold label on its own line. Reserve tables only for genuine multi-row comparison data. Reserve tables only for genuine multi-row comparison data.
        - Keep introductory paragraphs short (2-3 sentences max) with blank lines between paragraphs.
        - Format numbers and currency with standard commas (e.g., `₹1,400`, `₹42,000`, `90,560`), never spaces.
        - Avoid italicizing long clauses.

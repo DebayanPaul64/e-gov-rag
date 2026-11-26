@@ -30,6 +30,32 @@ interface ConversationItem {
   title: string;
 }
 
+function deduplicateHierarchicalCitations(content: string): string {
+  const lines = content.split('\n');
+  let headingCitations = new Set<string>();
+  const linkRegex = /\[([^\]]+?\(Page\s*[\d\-]+\))\]\(([^)]+)\)/g;
+
+  return lines.map((line) => {
+    const trimmed = line.trim();
+    if (/^#{1,4}\s+/.test(trimmed)) {
+      headingCitations = new Set<string>();
+      let match;
+      while ((match = linkRegex.exec(line)) !== null) {
+        headingCitations.add(match[0]);
+      }
+      return line;
+    }
+    if (headingCitations.size > 0) {
+      let updated = line.replace(linkRegex, (fullMatch) => {
+        return headingCitations.has(fullMatch) ? '' : fullMatch;
+      });
+      updated = updated.replace(/\s+([.,;:])/g, '$1').replace(/,\s*([.,;:])/g, '$1').replace(/\s{2,}/g, ' ');
+      return updated;
+    }
+    return line;
+  }).join('\n');
+}
+
 export default function ChatPage() {
   const { data: session, status } = useSession();
   const [messages, setMessages] = useState<Message[]>([]);
@@ -637,7 +663,7 @@ export default function ChatPage() {
 
         <header className="bg-white/80 backdrop-blur-md text-slate-800 h-[68px] shadow-sm border-b border-slate-200 z-10 shrink-0 overflow-hidden relative">
           <div 
-            className="absolute inset-0 flex justify-between items-center px-4 min-w-[500px]"
+            className="absolute inset-0 flex justify-between items-center px-5 min-w-[500px]"
             style={{ 
               opacity: headerOpacity, 
               pointerEvents: headerOpacity < 0.1 ? 'none' : 'auto',
@@ -658,7 +684,7 @@ export default function ChatPage() {
               </span>
             </div>
             
-            <div className="hidden md:flex items-center text-slate-400 opacity-60">
+            <div className="hidden md:flex items-center text-slate-500">
               <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
               </svg>
@@ -666,7 +692,7 @@ export default function ChatPage() {
           </div>
         </header>
 
-        <div className="flex-1 overflow-y-auto p-4 md:p-6 space-y-6 scroll-smooth">
+        <div className="flex-1 overflow-y-auto p-4 space-y-6 scroll-smooth">
           {messages.length === 0 && !isLoading && (
             <div className="h-full flex flex-col items-center justify-center text-slate-500 space-y-5 animate-in fade-in duration-700">
               <div className="w-20 h-20 bg-orange-50 rounded-2xl flex items-center justify-center shadow-sm border border-orange-100/50">
@@ -701,15 +727,15 @@ export default function ChatPage() {
             </div>
           )}
           
-          <div className="max-w-6xl w-full mx-auto space-y-8 pb-4 px-2 md:px-4">
+          <div className="max-w-6xl w-full mx-auto space-y-8 pb-8">
             {messages.map((msg, idx) => {
               const citationMap = new Map<string, number>();
               return (
               <div key={idx} className={`flex flex-col ${msg.role === "user" ? "items-end" : "items-start"}`}>
-                <div className={`max-w-[85%] md:max-w-[75%] p-5 shadow-sm ${
+                <div className={`${
                   msg.role === "user" 
-                    ? "bg-slate-800 text-white rounded-2xl rounded-tr-sm" 
-                    : "bg-white border border-slate-200 text-slate-800 rounded-2xl rounded-tl-sm"
+                    ? "user-bubble max-w-[85%] md:max-w-[75%] px-4 py-2 bg-slate-800 text-white rounded-2xl shadow-sm" 
+                    : "w-full py-2 text-slate-800"
                 }`}>
                   <div className="prose prose-sm md:prose-base max-w-none text-inherit overflow-visible min-h-[24px]">
                     {editingMsgIdx === idx ? (
@@ -785,7 +811,7 @@ export default function ChatPage() {
                             }
                           }}
                         >
-                          {msg.content}
+                          {deduplicateHierarchicalCitations(msg.content)}
                         </ReactMarkdown>
                       )
                     )}
@@ -793,7 +819,7 @@ export default function ChatPage() {
                 </div>
                 
                 {!(isLoading && idx === messages.length - 1) && msg.content && editingMsgIdx !== idx && (
-                  <div className={`flex items-center gap-1 mt-1.5 px-2 ${msg.role === "user" ? "flex-row-reverse" : "flex-row"}`}>
+                  <div className={`flex items-center gap-1 mt-1.5 ${msg.role === "user" ? "flex-row-reverse" : "flex-row"}`}>
                     {msg.role === "user" ? (
                       <>
                         <button onClick={() => handleCopy(msg.content, idx)} title="Copy Message" className="p-1.5 text-slate-400 hover:text-slate-600 rounded-md hover:bg-slate-200/50 transition-colors flex items-center gap-1.5 text-[11px] font-semibold">
@@ -829,7 +855,7 @@ export default function ChatPage() {
           </div>
         </div>
 
-        <div className="p-4 bg-slate-50 border-t border-slate-200">
+        <div className="px-4 pb-4 pt-6 bg-gradient-to-t from-slate-50 via-slate-50 to-transparent">
           <div className="max-w-6xl w-full mx-auto relative flex items-end gap-2 bg-white border border-slate-300 rounded-2xl p-2 shadow-sm focus-within:ring-2 focus-within:ring-orange-500/20 focus-within:border-orange-500 transition-all">
             <textarea
               value={input}
@@ -840,7 +866,7 @@ export default function ChatPage() {
                   sendMessage();
                 }
               }}
-              placeholder="Ask in English, हिंदी, বাংলা... (e.g. What is PM Kisan / पीएम किसान क्या है?)"
+              placeholder="Ask in English, हिंदी, বাংলা, or your language..."
               className="flex-1 max-h-32 min-h-[44px] p-2.5 bg-transparent resize-none focus:outline-none text-slate-800 placeholder-slate-400 text-base"
               rows={1}
             />

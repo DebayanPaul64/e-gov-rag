@@ -37,6 +37,11 @@ ul {
   margin-bottom: 0.75rem;
   padding-left: 1.5rem;
 }
+ul ul {
+  list-style-type: circle;
+  margin-top: 0.25rem;
+  margin-bottom: 0.25rem;
+}
 ol {
   list-style-type: decimal;
   margin-top: 0.35rem;
@@ -45,4 +50,12 @@ ol {
 }
 li {
   margin-bottom: 0.4rem;
+}
+
+.user-bubble p {
+  margin-bottom: 0;
+}
+hr {
+  border-color: #e2e8f0;
+  margin: 1.25rem 0;
 }
