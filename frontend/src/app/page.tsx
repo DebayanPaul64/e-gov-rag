@@ -711,7 +711,7 @@ export default function ChatPage() {
                     ? "bg-slate-800 text-white rounded-2xl rounded-tr-sm" 
                     : "bg-white border border-slate-200 text-slate-800 rounded-2xl rounded-tl-sm"
                 }`}>
-                  <div className="prose prose-sm md:prose-base max-w-none text-inherit overflow-hidden min-h-[24px]">
+                  <div className="prose prose-sm md:prose-base max-w-none text-inherit overflow-visible min-h-[24px]">
                     {editingMsgIdx === idx ? (
                       <div className="flex flex-col gap-3 w-full min-w-[250px] md:min-w-[400px]">
                         <textarea
@@ -773,7 +773,6 @@ export default function ChatPage() {
                                       if (isPdfFullScreen) setIsPdfFullScreen(false);
                                     }}
                                     className="relative group inline-flex items-center font-bold text-[11px] leading-none text-orange-600 hover:text-orange-700 bg-orange-50 hover:bg-orange-100 px-1 py-0.5 rounded ml-0.5 align-super transition-colors cursor-pointer"
-                                    title={decodedLabel}
                                   >
                                     [{citeNum}]
                                     <span className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-150 absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 px-2.5 py-1 text-xs font-medium text-white bg-slate-800 rounded-lg shadow-lg whitespace-nowrap z-50">
