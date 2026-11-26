@@ -304,8 +304,14 @@ async def ask_government_assistant_stream(query, history=None):
        - **Eligibility Criteria & Beneficiary Definition** (पात्रता / যোগ্যতার মানদণ্ড)
        - **Application / Important Details** if available.
     
-    CRITICAL INSTRUCTION FOR CITATIONS (STRICT MARKDOWN REQUIRED): 
-    Cite your sources cleanly once per scheme or paragraph (do NOT repeat the exact same citation on every bullet point of the same scheme). If the user asks for a tabular format, output ONLY the table (do NOT repeat a bulleted list above it) and keep it to 3-4 compact columns. 
+    CRITICAL INSTRUCTION FOR CITATIONS (HIERARCHICAL & STRICT MARKDOWN REQUIRED):
+    Follow a hierarchical, source-grouped citation approach to eliminate redundant citations:
+    1. Parent-level citations: If all information under a parent heading (e.g., `### 1. Scheme Name`) comes from the same source, place a SINGLE citation alongside the parent heading (e.g., `### 1. Scheme Name [Doc.pdf (Page X)](Doc.pdf)`). Do NOT repeat the same citation on every bullet point or paragraph beneath it.
+    2. Subtopic / lower-level citations: If different subtopics or bullet points under a parent heading come from different sources, place the relevant citation on those specific subtopics/bullets instead of the parent heading.
+    3. Inline citations: Avoid repeating citations within running paragraphs; only use inline citations for isolated facts or claims that require separate source attribution.
+    4. Consolidate consecutive pages: When information comes from consecutive pages of the same document, use a page range (e.g., `[Doc.pdf (Page 222-224)](Doc.pdf)`).
+    5. Avoid ambiguity: Never move a citation to a higher-level heading unless it supports all content beneath it.
+    If the user asks for a tabular format, output ONLY the table (do NOT repeat a bulleted list above it) and keep it to 3-4 compact columns.
     You MUST format citations EXACTLY as clean, standard Markdown links using the DOCUMENT and URL metadata. Keep the document name and page number intact.
     
     Format: [DOCUMENT_NAME (Page X)](URL)
