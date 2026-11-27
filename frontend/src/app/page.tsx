@@ -781,8 +781,37 @@ export default function ChatPage() {
                 RAG Powered
               </span>
             </div>
-            
 
+            <div className="flex items-center gap-2.5">
+              {messages.length > 0 && (
+                <button
+                  onClick={createNewChat}
+                  className="flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-orange-600 bg-white hover:bg-orange-50 border border-stone-200 hover:border-orange-300 px-3 py-1.5 rounded-full transition-colors shadow-sm"
+                  title="Start New Chat"
+                >
+                  <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4"/></svg>
+                  New Chat
+                </button>
+              )}
+
+              {session ? (
+                <div className="flex items-center gap-2 bg-white border border-stone-200 pl-1.5 pr-3 py-1 rounded-full shadow-sm">
+                  <div className="w-6 h-6 rounded-full bg-[#1E2952] text-white text-xs font-bold flex items-center justify-center">
+                    {session.user?.name?.charAt(0) || "U"}
+                  </div>
+                  <span className="text-xs font-semibold text-slate-700 max-w-[120px] truncate">
+                    {session.user?.name}
+                  </span>
+                </div>
+              ) : (
+                <button
+                  onClick={() => setShowLoginModal(true)}
+                  className="text-xs font-semibold text-white bg-[#1E2952] hover:bg-[#161E3A] px-3.5 py-1.5 rounded-full transition-colors shadow-sm"
+                >
+                  Sign In
+                </button>
+              )}
+            </div>
           </div>
           </header>
         </div>
