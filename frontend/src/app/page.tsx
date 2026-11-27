@@ -93,7 +93,7 @@ export default function ChatPage() {
   const conversationIdRef = useRef<number | null>(null);
 
   const [conversations, setConversations] = useState<ConversationItem[]>([]);
-  const [isSidebarOpen, setIsSidebarOpen] = useState(true);
+  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
 
   const [editingConvId, setEditingConvId] = useState<number | null>(null);
   const [editingTitle, setEditingTitle] = useState<string>("");
