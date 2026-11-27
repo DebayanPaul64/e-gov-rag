@@ -104,6 +104,8 @@ export default function ChatPage() {
   const [editingMsgText, setEditingMsgText] = useState("");
 
   const [showLoginModal, setShowLoginModal] = useState(false);
+  const [isRegisterMode, setIsRegisterMode] = useState(false);
+  const [registerName, setRegisterName] = useState("");
   const [loginEmail, setLoginEmail] = useState("");
   const [loginPassword, setLoginPassword] = useState("");
   const [loginError, setLoginError] = useState("");
@@ -301,6 +303,24 @@ export default function ChatPage() {
     setLoginError("");
 
     try {
+      if (isRegisterMode) {
+        const regRes = await fetch("http://localhost:8000/api/auth/register", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            name: registerName,
+            email: loginEmail,
+            password: loginPassword,
+          }),
+        });
+        if (!regRes.ok) {
+          const errData = await regRes.json().catch(() => ({}));
+          setLoginError(errData.detail || "Registration failed. Please try again.");
+          setIsLoggingIn(false);
+          return;
+        }
+      }
+
       const res = await signIn("credentials", {
         redirect: false,
         username: loginEmail,
@@ -312,6 +332,8 @@ export default function ChatPage() {
         setLoginError("Sign in failed. Check the details you provided are correct.");
       } else {
         setShowLoginModal(false);
+        setIsRegisterMode(false);
+        setRegisterName("");
       }
     } catch (error) {
       setLoginError("An unexpected error occurred. Please try again.");
@@ -529,6 +551,19 @@ export default function ChatPage() {
                   {loginError}
                 </div>
               )}
+              {isRegisterMode && (
+                <div>
+                  <label className="block text-sm font-semibold text-slate-700 mb-1">Full Name</label>
+                  <input 
+                    type="text" 
+                    value={registerName}
+                    onChange={e => setRegisterName(e.target.value)}
+                    required
+                    className="w-full px-4 py-3 rounded-xl bg-slate-50 border border-slate-200 focus:outline-none focus:ring-2 focus:ring-orange-500/20 focus:border-orange-500 transition-all text-slate-800"
+                    placeholder="Rahul Sharma"
+                  />
+                </div>
+              )}
               <div>
                 <label className="block text-sm font-semibold text-slate-700 mb-1">Email</label>
                 <input 
@@ -537,7 +572,7 @@ export default function ChatPage() {
                   onChange={e => setLoginEmail(e.target.value)}
                   required
                   className="w-full px-4 py-3 rounded-xl bg-slate-50 border border-slate-200 focus:outline-none focus:ring-2 focus:ring-orange-500/20 focus:border-orange-500 transition-all text-slate-800"
-                  placeholder="admin@egov.local"
+                  placeholder="rahul.sharma@example.com"
                 />
               </div>
               <div>
@@ -558,14 +593,32 @@ export default function ChatPage() {
               >
                 {isLoggingIn ? (
                   <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
-                ) : "Sign In"}
+                ) : (isRegisterMode ? "Create Account" : "Sign In")}
               </button>
             </form>
+
+            <div className="mt-4 text-sm text-slate-500">
+              {isRegisterMode ? "Already have an account? " : "Don't have an account? "}
+              <button
+                type="button"
+                onClick={() => {
+                  setIsRegisterMode(!isRegisterMode);
+                  setLoginError("");
+                }}
+                className="text-orange-600 hover:text-orange-700 font-semibold"
+              >
+                {isRegisterMode ? "Sign In" : "Sign Up"}
+              </button>
+            </div>
             
             <button 
               type="button" 
-              onClick={() => setShowLoginModal(false)}
-              className="mt-5 text-sm text-slate-400 hover:text-slate-700 font-medium transition-colors w-full"
+              onClick={() => {
+                setShowLoginModal(false);
+                setIsRegisterMode(false);
+                setLoginError("");
+              }}
+              className="mt-3 text-sm text-slate-400 hover:text-slate-700 font-medium transition-colors w-full"
             >
               Cancel
             </button>

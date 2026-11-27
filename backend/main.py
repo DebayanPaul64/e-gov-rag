@@ -51,6 +51,32 @@ class MessageItem(BaseModel):
     content: str
     sources: Optional[str] = None
 
+
+class RegisterRequest(BaseModel):
+    name: str
+    email: str
+    password: str
+
+@app.post("/api/auth/register")
+def register_user(request: RegisterRequest):
+    db = SessionLocal()
+    try:
+        existing = db.query(User).filter(User.email == request.email.strip()).first()
+        if existing:
+            raise HTTPException(status_code=400, detail="Email already registered")
+        hashed_pw = pwd_context.hash(request.password)
+        new_user = User(
+            name=request.name.strip(),
+            email=request.email.strip(),
+            hashed_password=hashed_pw
+        )
+        db.add(new_user)
+        db.commit()
+        db.refresh(new_user)
+        return {"id": str(new_user.id), "name": new_user.name, "email": new_user.email}
+    finally:
+        db.close()
+
 @app.post("/api/auth/verify")
 def verify_user(request: LoginRequest):
     db = SessionLocal()
