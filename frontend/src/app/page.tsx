@@ -879,23 +879,30 @@ export default function ChatPage() {
               <div key={idx} className={`flex flex-col ${msg.role === "user" ? "items-end" : "items-start"}`}>
                 <div className={`${
                   msg.role === "user" 
-                    ? "user-bubble max-w-[85%] md:max-w-[75%] px-4 py-2 bg-[#1E2952] text-white rounded-2xl shadow-sm" 
+                    ? editingMsgIdx === idx
+                      ? "max-w-[85%] md:max-w-[75%] min-w-[240px] px-4 py-2.5 bg-[#1E2952] text-white rounded-2xl shadow-sm"
+                      : "user-bubble max-w-[85%] md:max-w-[75%] px-4 py-2 bg-[#1E2952] text-white rounded-2xl shadow-sm"
                     : "w-full py-2 text-slate-800"
                 }`}>
                   <div className="prose prose-sm md:prose-base max-w-none text-inherit overflow-visible min-h-[24px]">
                     {editingMsgIdx === idx ? (
-                      <div className="flex flex-col gap-3 w-full min-w-[250px] md:min-w-[400px]">
+                      <div className="flex flex-col gap-2.5 w-full">
                         <textarea
                           value={editingMsgText}
-                          onChange={(e) => setEditingMsgText(e.target.value)}
-                          className="w-full p-3 rounded-xl bg-slate-700 text-white border border-slate-600 focus:outline-none focus:ring-2 focus:ring-orange-500 resize-none min-h-[80px] text-sm"
+                          onChange={(e) => {
+                            setEditingMsgText(e.target.value);
+                            e.target.style.height = "auto";
+                            e.target.style.height = e.target.scrollHeight + "px";
+                          }}
+                          rows={1}
+                          className="w-full p-0 bg-transparent text-white placeholder:text-slate-300 border-0 focus:outline-none focus:ring-0 resize-none text-sm md:text-base leading-relaxed overflow-hidden"
                           autoFocus
                         />
                         <div className="flex justify-end gap-2">
-                          <button onClick={cancelEditing} className="px-3 py-1.5 text-xs font-semibold text-slate-300 hover:text-white bg-slate-700 hover:bg-slate-600 rounded-lg transition-colors">
+                          <button onClick={cancelEditing} className="px-3 py-1 text-xs font-semibold text-slate-300 hover:text-white hover:bg-white/10 rounded-lg transition-colors">
                             Cancel
                           </button>
-                          <button onClick={() => submitEdit(idx)} className="px-3 py-1.5 text-xs font-semibold text-white bg-orange-500 hover:bg-orange-600 rounded-lg transition-colors">
+                          <button onClick={() => submitEdit(idx)} className="px-3.5 py-1.5 text-xs font-semibold text-white bg-orange-500 hover:bg-orange-600 rounded-lg transition-colors shadow-sm">
                             Save & Submit
                           </button>
                         </div>
