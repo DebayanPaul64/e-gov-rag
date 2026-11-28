@@ -871,20 +871,17 @@ export default function ChatPage() {
               <span className="pointer-events-none absolute bottom-20 left-20 text-5xl font-bold text-[#15803D] opacity-[0.03] select-none script-float">அ</span>
               <span className="pointer-events-none absolute bottom-16 right-20 text-5xl font-bold text-[#1E2952] opacity-[0.03] select-none script-float">అ</span>
 
-              {/* Indian Arch Hero Badge with Custom Lotus-Book Icon */}
-              <div className="hero-stagger-1 relative w-20 h-20 bg-gradient-to-b from-orange-50 to-amber-50/60 rounded-t-[2rem] rounded-b-xl flex items-center justify-center shadow-sm border border-orange-200/70">
-                <svg className="w-10 h-10 text-orange-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M12 3c-2 3-3 5.5-3 8 0 2 1.5 3.5 3 4 1.5-.5 3-2 3-4 0-2.5-1-5-3-8z" />
-                  <path d="M9 15c-3-.5-5.5-2-7-4.5 1.5-1 3.5-1.2 5.5-.5" />
-                  <path d="M15 15c3-.5 5.5-2 7-4.5-1.5-1-3.5-1.2-5.5-.5" />
-                  <path d="M4 18c2.5-1 5.5-1 8 1 2.5-2 5.5-2 8-1" />
-                </svg>
-              </div>
-
-              <h2 className="hero-stagger-2 relative text-2xl font-bold text-[#1E2952]">
-                {uiLang === "hi" ? "नमस्ते!" : uiLang === "bn" ? "নমস্কার!" : "नमस्ते! • Namaste!"}
+              <h2 className="hero-stagger-1 relative text-3xl md:text-4xl font-extrabold text-[#1E2952] tracking-tight text-center">
+                {session?.user?.name ? (
+                  <>
+                    {uiLang === "hi" ? "नमस्ते, " : uiLang === "bn" ? "নমস্কার, " : "Namaste, "}
+                    <span className="text-orange-600">{session.user.name.split(" ")[0]}</span>!
+                  </>
+                ) : (
+                  uiLang === "hi" ? "नमस्ते!" : uiLang === "bn" ? "নমস্কার!" : "नमस्ते! • Namaste!"
+                )}
               </h2>
-              <p className="relative text-center max-w-lg text-slate-600 leading-relaxed">
+              <p className="hero-stagger-2 relative text-center max-w-lg text-slate-700 font-medium leading-relaxed">
                 {uiLang === "hi"
                   ? "मैं योजनाAI हूँ — आधिकारिक भारतीय सरकारी योजनाओं और नीतियों के लिए आपका डिजिटल सहायक।"
                   : uiLang === "bn"
@@ -919,7 +916,7 @@ export default function ChatPage() {
                   <button
                     key={i}
                     onClick={() => { setInput(item.text); setTimeout(() => sendMessage(), 10); }}
-                    className="bg-white border border-stone-200 text-slate-700 px-4 py-2 rounded-full text-sm hover:border-orange-400 hover:text-orange-700 hover:bg-orange-50/40 transition-colors shadow-sm flex items-center gap-1.5"
+                    className="bg-white/90 backdrop-blur-sm border border-stone-200/80 text-slate-700 px-4 py-2 rounded-full text-sm font-medium hover:border-orange-400 hover:text-orange-700 hover:bg-orange-50/80 transition-all shadow-sm flex items-center gap-1.5"
                   >
                     <span>{item.icon}</span>
                     <span>{item.text}</span>
