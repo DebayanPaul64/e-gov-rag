@@ -777,9 +777,6 @@ export default function ChatPage() {
                 <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" /></svg>
               </button>
               <h1 className="text-xl font-extrabold text-[#1E2952] tracking-tight">Yojna<span className="text-orange-600">AI</span></h1>
-              <span className="bg-green-50 border border-green-700/20 text-[#15803D] text-[10px] uppercase tracking-wider px-2 py-0.5 rounded-full font-bold ml-1">
-                RAG Powered
-              </span>
             </div>
 
             <div className="flex items-center gap-2.5">
