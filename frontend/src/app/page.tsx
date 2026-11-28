@@ -121,6 +121,47 @@ export default function ChatPage() {
   const [uiLang, setUiLang] = useState<"en" | "hi" | "bn">("en");
   const [ragStatusIdx, setRagStatusIdx] = useState(0);
 
+  const starterPool = [
+    { text: "What is PM Kisan?", icon: "🌾" },
+    { text: "पीएम किसान योजना क्या है?", icon: "🇮🇳" },
+    { text: "পিএম কিষান যোজনা কী?", icon: "📜" },
+    { text: "Schemes for teachers", icon: "🎓" },
+    { text: "Eligibility for Ayushman Bharat", icon: "🩺" },
+    { text: "Schemes for persons with disabilities", icon: "♿" },
+    { text: "Incentives for cottage and rural industries", icon: "🏭" },
+    { text: "Go Green Three Wheelers Scheme", icon: "🛺" },
+    { text: "Sports schemes and scholarships", icon: "🏅" },
+    { text: "आयुष्मान भारत योजना की पात्रता क्या है?", icon: "🏥" },
+  ];
+
+  const [starterChips, setStarterChips] = useState(starterPool.slice(0, 5));
+  const [fadingChipIdx, setFadingChipIdx] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (messages.length !== 0) return;
+    let timeoutId: ReturnType<typeof setTimeout>;
+    const interval = setInterval(() => {
+      const slotIdx = Math.floor(Math.random() * 5);
+      setFadingChipIdx(slotIdx);
+      timeoutId = setTimeout(() => {
+        setStarterChips((prev) => {
+          const currentTexts = new Set(prev.map((c) => c.text));
+          const available = starterPool.filter((c) => !currentTexts.has(c.text));
+          if (available.length === 0) return prev;
+          const replacement = available[Math.floor(Math.random() * available.length)];
+          const next = [...prev];
+          next[slotIdx] = replacement;
+          return next;
+        });
+        setFadingChipIdx(null);
+      }, 300);
+    }, 3500);
+    return () => {
+      clearInterval(interval);
+      if (timeoutId) clearTimeout(timeoutId);
+    };
+  }, [messages.length]);
+
   const ragStatuses = [
     "Searching official gazettes & scheme records...",
     "Verifying eligibility & benefits...",
@@ -906,17 +947,11 @@ export default function ChatPage() {
               </div>
 
               <div className="hero-stagger-3 relative flex gap-2 flex-wrap justify-center mt-4 max-w-2xl">
-                {[
-                  { text: "What is PM Kisan?", icon: "🌾" },
-                  { text: "पीएम किसान योजना क्या है?", icon: "🇮🇳" },
-                  { text: "পিএম কিষান যোজনা কী?", icon: "📜" },
-                  { text: "Schemes for teachers", icon: "🎓" },
-                  { text: "Eligibility for Ayushman Bharat", icon: "🩺" }
-                ].map((item, i) => (
+                {starterChips.map((item, i) => (
                   <button
                     key={i}
                     onClick={() => { setInput(item.text); setTimeout(() => sendMessage(), 10); }}
-                    className="bg-white/90 backdrop-blur-sm border border-stone-200/80 text-slate-700 px-4 py-2 rounded-full text-sm font-medium hover:border-orange-400 hover:text-orange-700 hover:bg-orange-50/80 transition-all shadow-sm flex items-center gap-1.5"
+                    className={`bg-white/90 backdrop-blur-sm border border-stone-200/80 text-slate-700 px-4 py-2 rounded-full text-sm font-medium hover:border-orange-400 hover:text-orange-700 hover:bg-orange-50/80 transition-all duration-300 shadow-sm flex items-center gap-1.5 ${fadingChipIdx === i ? "opacity-0 scale-95" : "opacity-100 scale-100"}`}
                   >
                     <span>{item.icon}</span>
                     <span>{item.text}</span>
