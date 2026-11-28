@@ -781,7 +781,7 @@ export default function ChatPage() {
 
         <div className="absolute top-0 left-0 right-0 z-30 pointer-events-none">
           <div className="h-1 w-full bg-gradient-to-r from-orange-500 via-white to-green-600" />
-          <header className={`text-slate-800 h-[68px] border-b overflow-hidden relative pointer-events-auto transition-all duration-500 ${messages.length === 0 && !isLoading ? "bg-transparent border-transparent shadow-none" : "bg-[#FAF9F6]/90 backdrop-blur-md shadow-sm border-stone-200"}`}>
+          <header className="bg-[#FAF9F6]/45 backdrop-blur-xl shadow-sm border-b border-stone-200/50 text-slate-800 h-[68px] overflow-hidden relative pointer-events-auto">
           <div 
             className="absolute inset-0 flex justify-between items-center px-5 min-w-[500px]"
             style={{ 
@@ -835,7 +835,7 @@ export default function ChatPage() {
           </header>
         </div>
 
-        <div className={`h-full w-full px-4 space-y-6 scroll-smooth ${messages.length === 0 && !isLoading ? "overflow-hidden" : "overflow-y-auto pt-24 pb-36"}`} style={{ maskImage: "linear-gradient(to bottom, transparent 0px, transparent 56px, black 96px, black calc(100% - 110px), transparent 100%)", WebkitMaskImage: "linear-gradient(to bottom, transparent 0px, transparent 56px, black 96px, black calc(100% - 110px), transparent 100%)" }}>
+        <div className={`h-full w-full px-4 space-y-6 scroll-smooth ${messages.length === 0 && !isLoading ? "overflow-hidden" : "overflow-y-auto pt-24 pb-36"}`} style={{ maskImage: "linear-gradient(to bottom, black 0px, black calc(100% - 110px), transparent 100%)", WebkitMaskImage: "linear-gradient(to bottom, black 0px, black calc(100% - 110px), transparent 100%)" }}>
           {messages.length === 0 && !isLoading && (
             <div className="relative h-full flex flex-col items-center justify-center text-slate-600 space-y-5 animate-in fade-in duration-700 overflow-hidden">
               {/* Authentic Ashoka Chakra Watermark */}
