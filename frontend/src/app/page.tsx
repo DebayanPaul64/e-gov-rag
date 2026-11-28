@@ -912,7 +912,7 @@ export default function ChatPage() {
               <span className="pointer-events-none absolute bottom-20 left-20 text-5xl font-bold text-[#15803D] opacity-[0.03] select-none script-float">அ</span>
               <span className="pointer-events-none absolute bottom-16 right-20 text-5xl font-bold text-[#1E2952] opacity-[0.03] select-none script-float">అ</span>
 
-              <h2 className="hero-stagger-1 relative text-3xl md:text-4xl font-extrabold text-[#1E2952] tracking-tight text-center">
+              <h2 className="hero-stagger-1 relative text-5xl md:text-6xl font-extrabold text-[#1E2952] tracking-tight text-center">
                 {session?.user?.name ? (
                   <>
                     {uiLang === "hi" ? "नमस्ते, " : uiLang === "bn" ? "নমস্কার, " : "Namaste, "}
