@@ -758,8 +758,8 @@ export default function ChatPage() {
       <div className={`relative flex flex-col flex-1 h-full transition-all duration-300 min-w-0 overflow-hidden ${isPdfFullScreen ? "hidden" : "flex"}`}>
         {/* Welcome Screen Background Image (fades out smoothly when chat starts) */}
         <div
-          className={`pointer-events-none absolute inset-0 z-0 transition-opacity duration-700 ease-out ${
-            messages.length === 0 && !isLoading ? "opacity-100" : "opacity-0"
+          className={`pointer-events-none absolute inset-0 z-0 transition-all duration-300 ease-out ${
+            messages.length === 0 && !isLoading ? "opacity-100 scale-100" : "opacity-60 scale-100"
           }`}
         >
           <img
@@ -768,6 +768,15 @@ export default function ChatPage() {
             className="w-full h-full object-cover object-center opacity-90"
           />
           <div className="absolute inset-0 bg-[#FAF9F6]/20" />
+          <div
+            className={`absolute inset-0 transition-opacity duration-300 ease-out ${
+              messages.length === 0 && !isLoading ? "opacity-0" : "opacity-100"
+            }`}
+            style={{
+              background:
+                "linear-gradient(to right, transparent 0%, rgba(250,249,246,0.96) 18%, rgba(250,249,246,0.96) 82%, transparent 100%)",
+            }}
+          />
         </div>
 
         <div className="absolute top-0 left-0 right-0 z-30 pointer-events-none">
