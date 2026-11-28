@@ -655,22 +655,22 @@ export default function ChatPage() {
       )}
 
       <div 
-        className={`bg-[#161E3A] text-slate-300 flex flex-col flex-shrink-0 transition-all duration-300 ease-in-out ${
-          isSidebarOpen && !isPdfFullScreen ? "w-[260px]" : "w-0"
+        className={`bg-[#161E3A] text-slate-300 flex flex-col flex-shrink-0 transition-all duration-300 ease-in-out border-r border-white/10 ${
+          isSidebarOpen && !isPdfFullScreen ? "w-[260px]" : "w-0 border-r-0"
         } overflow-hidden z-20 shadow-xl`}
       >
         <div className="w-[260px] h-full flex flex-col">
-          <div className="p-4 pt-6">
+          <div className="p-4 pt-5">
             <button 
               onClick={createNewChat}
-              className="w-full bg-orange-500 hover:bg-orange-600 text-white font-semibold py-3 px-4 rounded-xl transition-all flex items-center justify-center gap-2 shadow-sm active:scale-[0.98]"
+              className="w-full bg-gradient-to-r from-orange-500 to-orange-600 hover:from-orange-600 hover:to-orange-700 text-white font-semibold py-2.5 px-4 rounded-xl transition-all flex items-center justify-center gap-2 shadow-md shadow-orange-950/30 active:scale-[0.98]"
             >
-              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4"/></svg>
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.2} d="M12 4v16m8-8H4"/></svg>
               New Chat
             </button>
           </div>
-          <div className="flex-1 overflow-y-auto p-3 space-y-1 custom-scrollbar">
-            <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-3 px-3 mt-4">Recent Conversations</div>
+          <div className="flex-1 overflow-y-auto px-3 pb-3 space-y-0.5 custom-scrollbar">
+            <div className="text-[10px] font-semibold text-slate-400/70 uppercase tracking-[0.12em] mb-2 px-3 mt-2">Recent Conversations</div>
             {conversations.map((conv) => (
               <div key={conv.id} className="group relative flex items-center">
                 {editingConvId === conv.id ? (
@@ -684,32 +684,32 @@ export default function ChatPage() {
                       if (e.key === "Escape") setEditingConvId(null);
                     }}
                     autoFocus
-                    className="w-full bg-slate-800 text-white text-sm px-3 py-2.5 rounded-lg focus:outline-none focus:ring-1 focus:ring-orange-500"
+                    className="w-full bg-white/10 text-white text-sm px-3 py-2 rounded-lg focus:outline-none focus:ring-1 focus:ring-orange-500"
                   />
                 ) : (
                   <>
                     <button
                       onClick={() => loadConversation(conv.id)}
-                      className={`w-full text-left px-3 py-2.5 pr-16 rounded-lg text-sm truncate transition-colors flex items-center gap-2 ${
+                      className={`w-full text-left px-3 py-2 rounded-lg text-[13.5px] truncate transition-all flex items-center gap-2.5 border-l-2 ${
                         conversationIdRef.current === conv.id 
-                          ? "bg-slate-800 text-white font-medium shadow-sm" 
-                          : "text-slate-400 hover:bg-slate-800/50 hover:text-slate-200"
+                          ? "bg-white/[0.09] text-white font-medium border-orange-500 shadow-sm" 
+                          : "text-slate-300/80 border-transparent hover:bg-white/[0.05] hover:text-white"
                       }`}
                     >
-                      <svg className="w-4 h-4 shrink-0 opacity-70" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"/></svg>
+                      <svg className={`w-3.5 h-3.5 shrink-0 transition-opacity ${conversationIdRef.current === conv.id ? "text-orange-400 opacity-100" : "opacity-50 group-hover:opacity-80"}`} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"/></svg>
                       <span className="truncate">{conv.title}</span>
                     </button>
-                    <div className="absolute right-2 flex items-center gap-1.5 opacity-0 group-hover:opacity-100 transition-opacity">
+                    <div className="absolute right-1.5 flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity bg-gradient-to-l from-[#1C2545] via-[#1C2545] to-transparent pl-5 py-1 rounded-r-lg">
                       <button
                         onClick={(e) => startRenaming(conv, e)}
-                        className="text-slate-500 hover:text-blue-400 focus:outline-none p-1 rounded-md hover:bg-slate-700"
+                        className="text-slate-400 hover:text-white focus:outline-none p-1 rounded-md hover:bg-white/10 transition-colors"
                         title="Rename"
                       >
                         <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" /></svg>
                       </button>
                       <button
                         onClick={(e) => confirmDelete(conv.id, e)}
-                        className="text-slate-500 hover:text-red-400 focus:outline-none p-1 rounded-md hover:bg-slate-700"
+                        className="text-slate-400 hover:text-red-400 focus:outline-none p-1 rounded-md hover:bg-white/10 transition-colors"
                         title="Delete"
                       >
                         <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
@@ -720,24 +720,24 @@ export default function ChatPage() {
               </div>
             ))}
             {conversations.length === 0 && (
-              <div className="text-sm text-slate-500 px-3 py-4 italic">
+              <div className="text-xs text-slate-400/70 px-3 py-4 italic">
                 {!session ? "Sign in to view history." : "No previous chats."}
               </div>
             )}
           </div>
           
-          <div className="p-4 border-t border-slate-800 bg-slate-900/50">
+          <div className="p-3.5 border-t border-white/10 bg-[#11182F]/80">
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-3 overflow-hidden">
-                <div className="w-8 h-8 rounded-full bg-slate-700 flex items-center justify-center text-white font-bold shrink-0">
+              <div className="flex items-center gap-2.5 overflow-hidden">
+                <div className="w-8 h-8 rounded-full bg-orange-500/20 border border-orange-500/30 flex items-center justify-center text-orange-400 text-sm font-bold shrink-0">
                   {session?.user?.name?.charAt(0) || 'G'}
                 </div>
-                <span className="text-sm font-medium text-slate-300 truncate">{session?.user?.name || 'Guest User'}</span>
+                <span className="text-sm font-medium text-slate-200 truncate">{session?.user?.name || 'Guest User'}</span>
               </div>
               {session ? (
                 <button 
                   onClick={() => signOut()}
-                  className="text-slate-500 hover:text-white p-2 rounded-lg hover:bg-slate-800 transition-colors"
+                  className="text-slate-400 hover:text-white p-2 rounded-lg hover:bg-white/10 transition-colors"
                   title="Sign Out"
                 >
                   <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" /></svg>
@@ -745,7 +745,7 @@ export default function ChatPage() {
               ) : (
                 <button 
                   onClick={() => setShowLoginModal(true)}
-                  className="text-xs font-semibold text-orange-400 hover:text-orange-300 bg-slate-800 hover:bg-slate-700 px-3 py-1.5 rounded-md transition-colors"
+                  className="text-xs font-semibold text-orange-400 hover:text-orange-300 bg-white/10 hover:bg-white/15 px-3 py-1.5 rounded-md transition-colors"
                 >
                   Sign In
                 </button>
