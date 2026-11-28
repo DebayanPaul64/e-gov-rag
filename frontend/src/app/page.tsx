@@ -772,7 +772,7 @@ export default function ChatPage() {
 
         <div className="absolute top-0 left-0 right-0 z-30 pointer-events-none">
           <div className="h-1 w-full bg-gradient-to-r from-orange-500 via-white to-green-600" />
-          <header className="bg-[#FAF9F6]/90 backdrop-blur-md text-slate-800 h-[68px] shadow-sm border-b border-stone-200 overflow-hidden relative pointer-events-auto">
+          <header className={`text-slate-800 h-[68px] border-b overflow-hidden relative pointer-events-auto transition-all duration-500 ${messages.length === 0 && !isLoading ? "bg-transparent border-transparent shadow-none" : "bg-[#FAF9F6]/90 backdrop-blur-md shadow-sm border-stone-200"}`}>
           <div 
             className="absolute inset-0 flex justify-between items-center px-5 min-w-[500px]"
             style={{ 
