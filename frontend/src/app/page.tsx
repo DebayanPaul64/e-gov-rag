@@ -756,7 +756,20 @@ export default function ChatPage() {
       </div>
 
       <div className={`relative flex flex-col flex-1 h-full transition-all duration-300 min-w-0 overflow-hidden ${isPdfFullScreen ? "hidden" : "flex"}`}>
-        
+        {/* Welcome Screen Background Image (fades out smoothly when chat starts) */}
+        <div
+          className={`pointer-events-none absolute inset-0 z-0 transition-opacity duration-700 ease-out ${
+            messages.length === 0 && !isLoading ? "opacity-100" : "opacity-0"
+          }`}
+        >
+          <img
+            src="/welcome-bg.png"
+            alt=""
+            className="w-full h-full object-cover object-center opacity-90"
+          />
+          <div className="absolute inset-0 bg-[#FAF9F6]/20" />
+        </div>
+
         <div className="absolute top-0 left-0 right-0 z-30 pointer-events-none">
           <div className="h-1 w-full bg-gradient-to-r from-orange-500 via-white to-green-600" />
           <header className="bg-[#FAF9F6]/90 backdrop-blur-md text-slate-800 h-[68px] shadow-sm border-b border-stone-200 overflow-hidden relative pointer-events-auto">
@@ -816,21 +829,30 @@ export default function ChatPage() {
         <div className={`h-full w-full px-4 space-y-6 scroll-smooth ${messages.length === 0 && !isLoading ? "overflow-hidden" : "overflow-y-auto pt-24 pb-36"}`} style={{ maskImage: "linear-gradient(to bottom, transparent 0px, transparent 56px, black 96px, black calc(100% - 110px), transparent 100%)", WebkitMaskImage: "linear-gradient(to bottom, transparent 0px, transparent 56px, black 96px, black calc(100% - 110px), transparent 100%)" }}>
           {messages.length === 0 && !isLoading && (
             <div className="relative h-full flex flex-col items-center justify-center text-slate-600 space-y-5 animate-in fade-in duration-700 overflow-hidden">
-              {/* Subtle Ashoka Chakra Watermark */}
-              <svg className="pointer-events-none absolute w-[420px] h-[420px] text-[#1E2952] opacity-[0.03] chakra-watermark" viewBox="0 0 100 100" fill="none" stroke="currentColor">
-                <circle cx="50" cy="50" r="44" strokeWidth="2.5" />
-                <circle cx="50" cy="50" r="8" strokeWidth="2" />
+              {/* Authentic Ashoka Chakra Watermark */}
+              <svg className="pointer-events-none absolute w-[430px] h-[430px] text-[#1E2952] opacity-[0.06] chakra-watermark" viewBox="0 0 100 100" fill="none">
+                <circle cx="50" cy="50" r="44" stroke="currentColor" strokeWidth="3.2" />
+                <circle cx="50" cy="50" r="8.5" stroke="currentColor" strokeWidth="1.8" />
+                <circle cx="50" cy="50" r="3.5" fill="currentColor" />
                 {Array.from({ length: 24 }).map((_, idx) => {
                   const angle = (idx * 15 * Math.PI) / 180;
+                  const midAngle = ((idx * 15 + 7.5) * Math.PI) / 180;
+                  const perp = angle + Math.PI / 2;
+                  const x1 = 50 + 8.5 * Math.cos(angle);
+                  const y1 = 50 + 8.5 * Math.sin(angle);
+                  const xMid = 50 + 22 * Math.cos(angle);
+                  const yMid = 50 + 22 * Math.sin(angle);
+                  const x2 = 50 + 42.5 * Math.cos(angle);
+                  const y2 = 50 + 42.5 * Math.sin(angle);
+                  const w = 1.05;
+                  const pts = `${x1},${y1} ${xMid + w * Math.cos(perp)},${yMid + w * Math.sin(perp)} ${x2},${y2} ${xMid - w * Math.cos(perp)},${yMid - w * Math.sin(perp)}`;
+                  const dotX = 50 + 41.6 * Math.cos(midAngle);
+                  const dotY = 50 + 41.6 * Math.sin(midAngle);
                   return (
-                    <line
-                      key={idx}
-                      x1={50 + 8 * Math.cos(angle)}
-                      y1={50 + 8 * Math.sin(angle)}
-                      x2={50 + 44 * Math.cos(angle)}
-                      y2={50 + 44 * Math.sin(angle)}
-                      strokeWidth="1.2"
-                    />
+                    <g key={idx}>
+                      <polygon points={pts} fill="currentColor" />
+                      <circle cx={dotX} cy={dotY} r="1.15" fill="currentColor" />
+                    </g>
                   );
                 })}
               </svg>
