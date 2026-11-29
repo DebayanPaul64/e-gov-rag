@@ -88,6 +88,7 @@ export default function ChatPage() {
   const [activePdfUrl, setActivePdfUrl] = useState<string | null>(null);
   const [pdfPage, setPdfPage] = useState<number>(1);
   const [numPages, setNumPages] = useState<number | null>(null);
+  const [pdfError, setPdfError] = useState<string | null>(null);
   
   const [conversationId, setConversationId] = useState<number | null>(null);
   const conversationIdRef = useRef<number | null>(null);
@@ -1033,12 +1034,24 @@ export default function ChatPage() {
 
                                 return (
                                   <button
-                                    onClick={(e) => {
+                                    type="button"
+                                    onClick={async (e) => {
                                       e.preventDefault();
-                                      const finalUrl = `http://localhost:8000/pdfs/${href}`;
+                                      e.stopPropagation();
+                                      const finalUrl = `http://localhost:8000/pdfs/${encodeURI(href)}`;
+                                      setPdfError(null);
+                                      setNumPages(null);
                                       setActivePdfUrl(finalUrl);
                                       setPdfPage(targetPage);
                                       if (isPdfFullScreen) setIsPdfFullScreen(false);
+                                      try {
+                                        const check = await fetch(finalUrl, { method: "HEAD" });
+                                        if (!check.ok) {
+                                          setPdfError(`Document not found on server (${check.status}).`);
+                                        }
+                                      } catch {
+                                        setPdfError("Unable to reach document server.");
+                                      }
                                     }}
                                     className="relative group inline-flex items-center font-bold text-[11px] leading-none text-orange-600 hover:text-orange-700 bg-orange-50 hover:bg-orange-100 px-1 py-0.5 rounded ml-0.5 align-super transition-colors cursor-pointer"
                                   >
@@ -1226,9 +1239,16 @@ export default function ChatPage() {
               className="flex-1 overflow-y-auto bg-slate-200/50 flex flex-col items-center p-6 space-y-6 custom-scrollbar" 
               style={{ pointerEvents: isDragging ? "none" : "auto" }}
             >
+              {pdfError ? (
+                <div className="flex flex-col items-center justify-center mt-20 gap-2 text-red-500 text-center px-6">
+                  <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" /></svg>
+                  <span className="text-sm font-semibold">{pdfError}</span>
+                </div>
+              ) : (
               <Document 
                 file={activePdfUrl} 
                 onLoadSuccess={onDocumentLoadSuccess}
+                onLoadError={(err) => console.error("PDF load error:", err)}
                 loading={
                   <div className="flex flex-col items-center justify-center mt-20 gap-3 text-slate-400">
                     <div className="w-8 h-8 border-4 border-orange-500 border-t-transparent rounded-full animate-spin"></div>
@@ -1244,10 +1264,12 @@ export default function ChatPage() {
                     width={isPdfFullScreen ? windowWidth - 100 : pdfWidth - 80}
                     renderTextLayer={true}
                     renderAnnotationLayer={true}
+                    onRenderError={(err) => console.error("PDF page render error:", err)}
                     className="shadow-xl"
                   />
                 )}
               </Document>
+              )}
             </div>
           </div>
         </>
