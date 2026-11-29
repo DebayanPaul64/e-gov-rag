@@ -970,24 +970,25 @@ export default function ChatPage() {
                 <div className={`${
                   msg.role === "user" 
                     ? editingMsgIdx === idx
-                      ? "max-w-[85%] md:max-w-[75%] min-w-[240px] px-4 py-2.5 bg-[#1E2952] text-white rounded-2xl shadow-sm"
+                      ? "w-fit max-w-[85%] md:max-w-[75%] px-4 py-2.5 bg-[#1E2952] text-white rounded-2xl shadow-sm"
                       : "user-bubble max-w-[85%] md:max-w-[75%] px-4 py-2 bg-[#1E2952] text-white rounded-2xl shadow-sm"
                     : "w-full py-2 text-slate-800"
                 }`}>
                   <div className="prose prose-sm md:prose-base max-w-none text-inherit overflow-visible min-h-[24px]">
                     {editingMsgIdx === idx ? (
-                      <div className="flex flex-col gap-2.5 w-full">
-                        <textarea
-                          value={editingMsgText}
-                          onChange={(e) => {
-                            setEditingMsgText(e.target.value);
-                            e.target.style.height = "auto";
-                            e.target.style.height = e.target.scrollHeight + "px";
-                          }}
-                          rows={1}
-                          className="w-full p-0 bg-transparent text-white placeholder:text-slate-300 border-0 focus:outline-none focus:ring-0 resize-none text-sm md:text-base leading-relaxed overflow-hidden"
-                          autoFocus
-                        />
+                      <div className="flex flex-col gap-2.5">
+                        <div className="grid">
+                          <span className="col-start-1 row-start-1 invisible whitespace-pre-wrap break-words text-sm md:text-base leading-relaxed">
+                            {editingMsgText + " "}
+                          </span>
+                          <textarea
+                            value={editingMsgText}
+                            onChange={(e) => setEditingMsgText(e.target.value)}
+                            rows={1}
+                            className="col-start-1 row-start-1 w-full h-full p-0 bg-transparent text-white placeholder:text-slate-300 border-0 focus:outline-none focus:ring-0 resize-none text-sm md:text-base leading-relaxed overflow-hidden"
+                            autoFocus
+                          />
+                        </div>
                         <div className="flex justify-end gap-2">
                           <button onClick={cancelEditing} className="px-3 py-1 text-xs font-semibold text-slate-300 hover:text-white hover:bg-white/10 rounded-lg transition-colors">
                             Cancel
