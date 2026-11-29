@@ -1021,7 +1021,7 @@ export default function ChatPage() {
                                 } else {
                                   textContent = String(children);
                                 }
-                                const pageMatch = textContent.match(/\(Page\s*(\d+)\)/i);
+                                const pageMatch = textContent.match(/\(Page\s*(\d+)/i);
                                 if (pageMatch) {
                                   targetPage = parseInt(pageMatch[1], 10);
                                 }
@@ -1040,8 +1040,10 @@ export default function ChatPage() {
                                       e.stopPropagation();
                                       const finalUrl = `http://localhost:8000/pdfs/${encodeURI(href)}`;
                                       setPdfError(null);
-                                      setNumPages(null);
-                                      setActivePdfUrl(finalUrl);
+                                      if (finalUrl !== activePdfUrl) {
+                                        setNumPages(null);
+                                        setActivePdfUrl(finalUrl);
+                                      }
                                       setPdfPage(targetPage);
                                       if (isPdfFullScreen) setIsPdfFullScreen(false);
                                       try {
@@ -1246,6 +1248,7 @@ export default function ChatPage() {
                 </div>
               ) : (
               <Document 
+                key={activePdfUrl}
                 file={activePdfUrl} 
                 onLoadSuccess={onDocumentLoadSuccess}
                 onLoadError={(err) => console.error("PDF load error:", err)}
