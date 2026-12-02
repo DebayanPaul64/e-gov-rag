@@ -185,7 +185,7 @@ export default function ChatPage() {
   const fetchConversations = async () => {
     if (!session?.user?.email) return;
     try {
-      const res = await fetch(`http://localhost:8000/api/conversations?user_email=${session.user.email}`);
+      const res = await fetch(`/backend-api/conversations?user_email=${session.user.email}`);
       if (res.ok) {
         const data = await res.json();
         setConversations(data);
@@ -257,7 +257,7 @@ export default function ChatPage() {
     setIsPdfFullScreen(false);
     setEditingMsgIdx(null);
     try {
-      const res = await fetch(`http://localhost:8000/api/conversations/${id}/messages?user_email=${session?.user?.email}`);
+      const res = await fetch(`/backend-api/conversations/${id}/messages?user_email=${session?.user?.email}`);
       if (res.ok) {
         const data = await res.json();
         setMessages(data.map((m: any) => ({
@@ -290,7 +290,7 @@ export default function ChatPage() {
     if (!chatToDelete || !session?.user?.email) return;
 
     try {
-      const res = await fetch(`http://localhost:8000/api/conversations/${chatToDelete}?user_email=${session.user.email}`, {
+      const res = await fetch(`/backend-api/conversations/${chatToDelete}?user_email=${session.user.email}`, {
         method: 'DELETE',
       });
       
@@ -320,7 +320,7 @@ export default function ChatPage() {
     }
 
     try {
-      const res = await fetch(`http://localhost:8000/api/conversations/${id}`, {
+      const res = await fetch(`/backend-api/conversations/${id}`, {
         method: 'PATCH',
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -346,7 +346,7 @@ export default function ChatPage() {
 
     try {
       if (isRegisterMode) {
-        const regRes = await fetch("http://localhost:8000/api/auth/register", {
+        const regRes = await fetch("/backend-api/auth/register", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -418,7 +418,7 @@ export default function ChatPage() {
     abortControllerRef.current = controller;
 
     try {
-      const res = await fetch("http://localhost:8000/api/chat", {
+      const res = await fetch("/backend-api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ 
@@ -1039,7 +1039,7 @@ export default function ChatPage() {
                                     onClick={async (e) => {
                                       e.preventDefault();
                                       e.stopPropagation();
-                                      const finalUrl = `http://localhost:8000/pdfs/${encodeURI(href)}`;
+                                      const finalUrl = `/pdfs/${encodeURI(href)}`;
                                       setPdfError(null);
                                       if (finalUrl !== activePdfUrl) {
                                         setNumPages(null);
