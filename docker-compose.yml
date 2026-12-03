@@ -2,7 +2,6 @@ services:
   db:
     image: pgvector/pgvector:pg16
     container_name: egov-rag-db
-    restart: unless-stopped
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: mysecretpassword
@@ -22,7 +21,6 @@ services:
       context: ./backend
       dockerfile: Dockerfile
     container_name: egov-rag-backend
-    restart: unless-stopped
     env_file:
       - ./.env
     environment:
@@ -44,7 +42,6 @@ services:
       args:
         NEXT_PUBLIC_API_URL: http://localhost:8000
     container_name: egov-rag-frontend
-    restart: unless-stopped
     environment:
       BACKEND_URL: http://backend:8000
       NEXTAUTH_URL: http://localhost:3000
