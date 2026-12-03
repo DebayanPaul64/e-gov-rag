@@ -31,7 +31,23 @@ app.add_middleware(
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.path.join(BASE_DIR, "data")
-app.mount("/pdfs", StaticFiles(directory=DATA_DIR), name="pdfs")
+@app.get("/pdfs/{filename:path}")
+@app.head("/pdfs/{filename:path}")
+async def serve_pdf(filename: str):
+    import urllib.parse
+    from fastapi.responses import FileResponse
+
+    # Clean incoming filename
+    candidates = [
+        os.path.join(DATA_DIR, filename),
+        os.path.join(DATA_DIR, urllib.parse.unquote(filename)),
+        os.path.join(DATA_DIR, filename.replace(" ", "%20")),
+        os.path.join(DATA_DIR, urllib.parse.quote(filename, safe="")),
+    ]
+    for c in candidates:
+        if os.path.isfile(c):
+            return FileResponse(c, media_type="application/pdf")
+    raise HTTPException(status_code=404, detail="Document not found on server")
 
 class ChatRequest(BaseModel):
     query: str
@@ -92,46 +108,50 @@ def verify_user(request: LoginRequest):
 async def chat_stream_endpoint(request: ChatRequest):
     db = SessionLocal()
     try:
-        # 1. Authorize User
-        user = db.query(User).filter(User.email == request.user_email).first()
-        if not user:
-            raise HTTPException(status_code=404, detail="User not found in database")
+        is_guest = not request.user_email or request.user_email == "guest@yojna.local"
+        conv_id = None
+        formatted_history = []
+        if not is_guest:
+            # 1. Authorize User
+            user = db.query(User).filter(User.email == request.user_email).first()
+            if not user:
+                raise HTTPException(status_code=404, detail="User not found in database")
 
-        # 2. Get or Create Conversation
-        if request.conversation_id:
-            conversation = db.query(Conversation).filter(
-                Conversation.id == request.conversation_id,
-                Conversation.user_id == user.id
-            ).first()
-            if not conversation:
-                raise HTTPException(status_code=404, detail="Conversation not found")
-        else:
-            new_title = request.query[:40] + "..." if len(request.query) > 40 else request.query
-            conversation = Conversation(user_id=user.id, title=new_title)
-            db.add(conversation)
-            db.commit()
-            db.refresh(conversation)
+            # 2. Get or Create Conversation
+            if request.conversation_id:
+                conversation = db.query(Conversation).filter(
+                    Conversation.id == request.conversation_id,
+                    Conversation.user_id == user.id
+                ).first()
+                if not conversation:
+                    raise HTTPException(status_code=404, detail="Conversation not found")
+            else:
+                new_title = request.query[:40] + "..." if len(request.query) > 40 else request.query
+                conversation = Conversation(user_id=user.id, title=new_title)
+                db.add(conversation)
+                db.commit()
+                db.refresh(conversation)
 
-        # 3. Fetch past messages BEFORE adding the current message
-        past_messages = db.query(Message).filter(
-            Message.conversation_id == conversation.id
-        ).order_by(Message.id.asc()).all()
+            # 3. Fetch past messages BEFORE adding the current message
+            past_messages = db.query(Message).filter(
+                Message.conversation_id == conversation.id
+            ).order_by(Message.id.asc()).all()
         
-        # Take the last 6 messages to build conversational history
-        formatted_history = [{"role": m.role, "content": m.content} for m in past_messages[-6:]]
-        print(f"[*] Memory Check: Found {len(formatted_history)} past messages for Chat ID {conversation.id}")
+            # Take the last 6 messages to build conversational history
+            formatted_history = [{"role": m.role, "content": m.content} for m in past_messages[-6:]]
+            print(f"[*] Memory Check: Found {len(formatted_history)} past messages for Chat ID {conversation.id}")
 
-        # 4. Save Current User Message
-        user_message = Message(
-            conversation_id=conversation.id,
-            role="user",
-            content=request.query
-        )
-        db.add(user_message)
-        db.commit()
+            # 4. Save Current User Message
+            user_message = Message(
+                conversation_id=conversation.id,
+                role="user",
+                content=request.query
+            )
+            db.add(user_message)
+            db.commit()
 
-        # EXTRACT ID HERE: Save the integer ID so the detached ORM object isn't needed during the stream
-        conv_id = conversation.id
+            # EXTRACT ID HERE: Save the integer ID so the detached ORM object isn't needed during the stream
+            conv_id = conversation.id
 
         # 5. Fetch Stream Generator
         stream_generator, sources = await ask_government_assistant_stream(request.query, formatted_history)
@@ -160,18 +180,19 @@ async def chat_stream_endpoint(request: ChatRequest):
             yield f"data: {json.dumps({'type': 'done'})}\n\n"
             
             # Save assistant message using a fresh session to prevent database locks
-            save_db = SessionLocal()
-            try:
-                assistant_message = Message(
-                    conversation_id=conv_id,
-                    role="assistant",
-                    content=full_response,
-                    sources=sources_str
-                )
-                save_db.add(assistant_message)
-                save_db.commit()
-            finally:
-                save_db.close()
+            if conv_id is not None:
+                save_db = SessionLocal()
+                try:
+                    assistant_message = Message(
+                        conversation_id=conv_id,
+                        role="assistant",
+                        content=full_response,
+                        sources=sources_str
+                    )
+                    save_db.add(assistant_message)
+                    save_db.commit()
+                finally:
+                    save_db.close()
 
         return StreamingResponse(event_stream(), media_type="text/event-stream")
     finally:

@@ -423,7 +423,7 @@ export default function ChatPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ 
           query: queryText,
-          user_email: session?.user?.email,
+          user_email: session?.user?.email || "guest@yojna.local",
           conversation_id: conversationIdRef.current 
         }),
         signal: controller.signal
@@ -539,8 +539,12 @@ export default function ChatPage() {
   const sendMessage = () => {
     if (!input.trim()) return;
     if (!session) {
-      setShowLoginModal(true);
-      return;
+      const guestCount = parseInt(localStorage.getItem("yojna_guest_count") || "0", 10);
+      if (guestCount >= 3) {
+        setShowLoginModal(true);
+        return;
+      }
+      localStorage.setItem("yojna_guest_count", String(guestCount + 1));
     }
     
     const userMsg = input.trim();
@@ -1031,7 +1035,7 @@ export default function ChatPage() {
                                     onClick={async (e) => {
                                       e.preventDefault();
                                       e.stopPropagation();
-                                      const finalUrl = `/pdfs/${encodeURI(href)}`;
+                                      const finalUrl = `/pdfs/${encodeURI(decodeURI(href))}`;
                                       setPdfError(null);
                                       if (finalUrl !== activePdfUrl) {
                                         setNumPages(null);
@@ -1244,7 +1248,7 @@ export default function ChatPage() {
                 key={activePdfUrl}
                 file={activePdfUrl} 
                 onLoadSuccess={onDocumentLoadSuccess}
-                onLoadError={(err) => console.error("PDF load error:", err)}
+                onLoadError={(err) => { console.error("PDF load error:", err); setPdfError("Failed to load document."); }}
                 loading={
                   <div className="flex flex-col items-center justify-center mt-20 gap-3 text-slate-400">
                     <div className="w-8 h-8 border-4 border-orange-500 border-t-transparent rounded-full animate-spin"></div>
