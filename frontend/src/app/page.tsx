@@ -576,15 +576,7 @@ export default function ChatPage() {
       {showLoginModal && (
         <div className="absolute inset-0 z-[100] flex items-center justify-center bg-slate-900/40 backdrop-blur-sm transition-all duration-300 px-4">
           <div className="max-w-md w-full bg-white p-8 rounded-3xl shadow-2xl border border-slate-100 text-center animate-in fade-in zoom-in-95 duration-200">
-            <div className="w-16 h-16 bg-gradient-to-b from-orange-50 to-amber-50/60 rounded-t-[1.75rem] rounded-b-xl flex items-center justify-center mx-auto mb-5 shadow-sm border border-orange-200/70">
-              <svg className="w-8 h-8 text-orange-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M12 3c-2 3-3 5.5-3 8 0 2 1.5 3.5 3 4 1.5-.5 3-2 3-4 0-2.5-1-5-3-8z" />
-                <path d="M9 15c-3-.5-5.5-2-7-4.5 1.5-1 3.5-1.2 5.5-.5" />
-                <path d="M15 15c3-.5 5.5-2 7-4.5-1.5-1-3.5-1.2-5.5-.5" />
-                <path d="M4 18c2.5-1 5.5-1 8 1 2.5-2 5.5-2 8-1" />
-              </svg>
-            </div>
-            <h2 className="text-3xl font-extrabold text-[#1E2952] mb-2 tracking-tight">Yojna<span className="text-orange-600">AI</span></h2>
+            <h2 className="font-extrabold text-[#1E2952] mt-1 mb-4 tracking-tight" style={{ fontSize: "2.75rem", lineHeight: 1.1 }}>Yojna<span className="text-orange-600">AI</span></h2>
             <p className="text-slate-500 mb-6 text-sm leading-relaxed">Secure access required. Please sign in to query official Indian government schemes and welfare documents.</p>
             
             <form onSubmit={handleLoginSubmit} className="space-y-4 text-left">
